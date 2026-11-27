@@ -22,7 +22,12 @@ import (
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/reservas"
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/respuesta"
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/sesion"
+	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/transporte"
 )
+
+// origenFront es el único front que puede leer las respuestas (CORS) y
+// abrir el WebSocket. Se escribe una vez, igual que en la barra del navegador.
+const origenFront = "http://localhost:5173"
 
 func main() {
 	reset := flag.Bool("reset", false, "borra las tablas y arranca con la base vacía (requiere usuario migrador)")
@@ -100,7 +105,7 @@ func main() {
 	// CORS arriba de todo: responde las peticiones previas (OPTIONS), que
 	// no tienen manejador. Mínimo privilegio: se nombra el front, no "*".
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins: []string{"http://localhost:5173"},
+		AllowedOrigins: []string{origenFront},
 		AllowedMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
 		AllowedHeaders: []string{"Authorization", "Content-Type"},
 		MaxAge:         300, // segundos que el navegador recuerda la respuesta
@@ -128,7 +133,12 @@ func main() {
 		log.Fatal("no se pudo obtener la conexión: ", err)
 	}
 	repo := almacen.NuevoReservasSqlc(almacen.NuevoReservas(db), conexion)
-	(&reservas.Manejador{Repo: repo}).Rutas(r, tokens)
+	servicio := reservas.NuevoServicio(repo)
+	// Los avisos: el servicio avisa al dueño cuando cambia su reserva.
+	avisos := transporte.NuevosAvisos(tokens, origenFront)
+	servicio.AvisarCon(avisos)
+	(&reservas.Manejador{Repo: repo, Servicio: servicio}).Rutas(r, tokens)
+	r.Get("/ws", avisos.Conectar) // fuera del guardia: el token va en la dirección
 
 	servidor := &http.Server{
 		Addr:         ":" + cfg.Puerto,

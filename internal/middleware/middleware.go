@@ -19,13 +19,19 @@ func (g *grabador) WriteHeader(codigo int) {
 	g.ResponseWriter.WriteHeader(codigo)
 }
 
+// Unwrap permite a http.ResponseController y a coder/websocket acceder al
+// ResponseWriter original (http.Hijacker) para hacer el upgrade a WebSocket.
+func (g *grabador) Unwrap() http.ResponseWriter {
+	return g.ResponseWriter
+}
+
 // Registro escribe una línea por petición: método, ruta, estado y duración.
 func Registro(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		inicio := time.Now()
 		g := &grabador{ResponseWriter: w, estado: http.StatusOK}
 		next.ServeHTTP(g, r)
-		log.Printf("%s %s → %d (%s)", r.Method, r.URL.Path, g.estado, time.Since(inicio))
+		log.Printf("%s %s → %d (%s)", r.Method, r.URL.RequestURI(), g.estado, time.Since(inicio))
 	})
 }
 

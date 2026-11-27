@@ -1,0 +1,8 @@
+=== RUN   TestWebSocketSinTokenResponde401
+--- PASS: TestWebSocketSinTokenResponde401 (0.00s)
+=== RUN   TestWebSocketOtroOrigenResponde403
+--- PASS: TestWebSocketOtroOrigenResponde403 (0.00s)
+=== RUN   TestElAvisoLlegaSoloALaDuena
+--- PASS: TestElAvisoLlegaSoloALaDuena (0.50s)
+PASS
+ok  	github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/transporte	2.496s
