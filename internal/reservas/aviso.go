@@ -9,8 +9,9 @@ type Aviso struct {
 }
 
 // Avisador es lo que el servicio necesita para avisar. El servicio no
-// sabe si el aviso sale por WebSocket, por SSE o por correo: solo dice
-// a quién y qué.
+// sabe si el aviso sale por WebSocket, por SSE o por correo, ni qué rol
+// administra el negocio: solo indica a quién o al negocio, y qué ocurrió.
 type Avisador interface {
 	Enviar(quien string, av Aviso)
+	AvisarAlNegocio(av Aviso)
 }

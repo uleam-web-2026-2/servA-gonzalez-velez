@@ -55,9 +55,26 @@ func NuevoServicio(repo Repositorio) *Servicio {
 	return &Servicio{repo: repo}
 }
 
-// AvisarCon conecta un avisador opcional para notificar cambios de estado al dueño.
+// AvisarCon conecta un avisador opcional para notificar cambios de estado al dueño
+// y nuevas reservas al negocio.
 func (s *Servicio) AvisarCon(a Avisador) {
 	s.avisos = a
+}
+
+// Crear persiste la reserva y, solo después de guardarla, avisa al negocio
+// sin conocer el transporte ni el rol que administra.
+func (s *Servicio) Crear(reserva *Reserva) error {
+	if err := s.repo.CrearReserva(reserva); err != nil {
+		return err
+	}
+	if s.avisos != nil {
+		s.avisos.AvisarAlNegocio(Aviso{
+			Tipo:   "reserva_nueva",
+			ID:     reserva.ID,
+			Estado: reserva.Estado,
+		})
+	}
+	return nil
 }
 
 // CambiarEstado valida la transición, persiste el nuevo estado y solo después

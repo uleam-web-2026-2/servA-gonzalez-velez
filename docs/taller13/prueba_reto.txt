@@ -1,0 +1,4 @@
+=== RUN   TestRetoAvisaALosAgentesAlCrearReserva
+--- PASS: TestRetoAvisaALosAgentesAlCrearReserva (0.51s)
+PASS
+ok  	github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/transporte	2.624s

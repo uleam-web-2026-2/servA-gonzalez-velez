@@ -190,3 +190,35 @@ En el arranque normal (`go run .` o el contenedor `api`), el servidor ya no ejec
 Si todavía quedara una vulnerabilidad de inyección SQL en algún endpoint, el atacante ejecutaría consultas con los mismos permisos que tiene `rentcar_api`: **sí podría** leer cualquier fila de las tablas donde tiene `SELECT` (incluyendo clientes, reservas y hashes de contraseñas en `cuentas`) y también insertar, modificar o borrar filas en `reservas`.
 
 Lo que este usuario de mínimo privilegio **sí frena** es el daño estructural y la escalada sobre el servidor de base de datos: el atacante **no puede** ejecutar `DROP TABLE` ni `ALTER TABLE` sobre ninguna tabla, no puede crear tablas o funciones, no puede leer ni modificar otras bases de datos, ni crear nuevos roles o convertirse en superusuario. Es una capa de defensa en profundidad que limita el radio de impacto, no un sustituto de las consultas parametrizadas.
+
+## Semana 13 · los avisos en tiempo real
+
+### D1 · Por qué WebSocket y no SSE ni sondeo
+
+En RentCar avisamos al cliente dueño de una `Reserva` (`CreadoPor`) en el instante en que un `agente` cambia su estado mediante `PATCH /reservas/{id}` (por ejemplo de `pendiente` a `confirmada` o `en_curso`, en sentido servidor → cliente), y en el reto avisamos también en sentido inverso de negocio cuando se crea una nueva reserva (`reserva_nueva`).
+
+No nos basta el **sondeo** (*polling*) porque el cliente tendría que consultar `GET /reservas` cada cierto intervalo (por ejemplo cada 5 o 10 segundos): el aviso podría tardar hasta ese intervalo completo en aparecer y generaría peticiones repetitivas e innecesarias a PostgreSQL incluso cuando ningún estado cambió. Tampoco nos basta **SSE** (`EventSource`) porque, aunque para notificaciones unidireccionales en navegador sería más simple, `EventSource` es una API propia del navegador web; si mañana conectamos una app móvil de RentCar (Android/iOS) o de escritorio en sucursal, o agregamos mensajes de ida y vuelta (como confirmaciones de lectura o estado de entrega), WebSocket cuenta con soporte nativo en todas las plataformas y además es el protocolo exigido por el criterio 2.3 del hito 3.
+
+Lo que nos cuesta WebSocket frente a HTTP puro es mantener estado en memoria por cada conexión abierta (`canales` en `internal/transporte/avisos.go`), proteger el mapa contra carreras con `sync.Mutex`, gestionar el cierre limpio con `CloseRead(context.Background())` para que un timeout HTTP no corte el canal, y resolver la distribución de mensajes si en el futuro corremos varias copias de la API.
+
+### D2 · Quién recibe cada aviso
+
+La llave del mapa `canales` en `internal/transporte/avisos.go` es `s.Nombre` (el nombre de usuario que viene firmado en el JWT, por ejemplo `"ana"` o `"eva"`). El dueño de cada `Reserva` se guarda en el campo `CreadoPor` (`creado_por` en la tabla `reservas` de PostgreSQL), que `Manejador.crear` en `internal/reservas/manejadores.go` llena exclusivamente desde `sesion.De(r)` (`reserva.CreadoPor = s.Nombre`) y nunca desde `ReservaPeticion`. Así garantizamos que el valor guardado en la base coincida letra por letra con la llave usada al abrir `/ws`.
+
+Si la conexión de un usuario está lenta y su canal con búfer de 8 mensajes se llena, `Avisos.Enviar` ejecuta la rama `default:` del `select` y descarta ese aviso en lugar de bloquear el mutex o frenar a los demás clientes. Si corriéramos **dos copias de la API** detrás de un balanceador, el mapa `canales` vive en la memoria de cada proceso: si `ana` está conectada a la copia A y el `PATCH /reservas/{id}` de `luis` entra por la copia B, `ana` no recibiría el aviso porque B no tiene su canal; para soportar múltiples copias haría falta un bus compartido (como Redis Pub/Sub o PostgreSQL `LISTEN/NOTIFY`, tema de la semana 14).
+
+### D3 · El token en la dirección
+
+La ruta `r.Get("/ws", avisos.Conectar)` en `main.go` va **fuera** del grupo protegido con `tokens.Autenticar` porque la API `new WebSocket(url)` del navegador no permite enviar la cabecera `Authorization: Bearer ...` en el handshake; si quedara dentro del guardia respondería siempre `401`. Por eso el token viaja en la dirección (`/ws?token=...`) y `Avisos.Conectar` lo verifica con `a.tokens.Leer(...)` **antes** de llamar a `websocket.Accept`: así, si falta el token o es inválido, el servidor responde un `401 Unauthorized` JSON normal sin llegar a abrir ni actualizar la conexión.
+
+Validar el `Origin` (`OriginPatterns: []string{origenFront}` con `http://localhost:5173`, el mismo que CORS) sigue siendo necesario aunque exista token porque aporta defensa en profundidad contra sitios externos no autorizados (Cross-Site WebSocket Hijacking) y asegura que solo el front permitido pueda establecer el túnel. Al pasar el token en la URL, quedó escrito en claro en el registro de peticiones de `middleware.Registro` (`docs/taller13/logs_avisos.txt`, en las líneas `GET /ws?token=... → 101`), motivo por el cual se sustituyó por `token=BORRADO` antes del commit para no exponer credenciales en GitHub. Si el token vence mientras la conexión WebSocket ya está abierta, la conexión no se corta automáticamente porque `tokens.Leer` solo se ejecuta durante el handshake inicial en `Conectar`; permanecerá abierta hasta que el cliente se desconecte o se implemente una revalidación periódica.
+
+## Semana 13 · reto: lo nuevo, al negocio
+
+### D4 · Cómo sabe a quién avisar
+
+El rol de cada conexión sale de `s.Rol`, leído del JWT validado en `Avisos.Conectar` (`internal/transporte/avisos.go`), y se registra al suscribir el canal en el mapa `porRol[rol]` protegido por el mismo `sync.Mutex`.
+
+La decisión de qué rol recibe el aviso de nueva reserva se toma en **`Avisos`** (`internal/transporte/avisos.go`, dentro de `AvisarAlNegocio`, que envía únicamente a `a.porRol[sesion.RolAgente]`) y **no** en `internal/reservas/servicio.go`. Elegimos hacerlo en `Avisos` para mantener el dominio (`internal/reservas`) desacoplado tanto del protocolo WebSocket como de los roles de sesión: `Servicio.Crear` solo notifica el hecho de negocio (`Aviso{Tipo: "reserva_nueva", ID: reserva.ID, Estado: reserva.Estado}`) a través de la interfaz `Avisador`.
+
+Si a un usuario le cambian el rol en la base de datos mientras tiene la conexión WebSocket abierta, seguirá recibiendo (o dejando de recibir) los avisos según el rol con el que se conectó originalmente, porque `s.Rol` proviene del token leído una sola vez en `Conectar` y queda registrado en `porRol[rol]` en memoria hasta que cierre la conexión y vuelva a conectarse con un token nuevo.

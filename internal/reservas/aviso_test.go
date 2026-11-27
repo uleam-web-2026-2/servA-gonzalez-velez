@@ -43,11 +43,16 @@ type envio struct {
 }
 
 type avisadorFalso struct {
-	enviados []envio
+	enviados  []envio
+	alNegocio []Aviso
 }
 
 func (a *avisadorFalso) Enviar(quien string, av Aviso) {
 	a.enviados = append(a.enviados, envio{quien: quien, aviso: av})
+}
+
+func (a *avisadorFalso) AvisarAlNegocio(av Aviso) {
+	a.alNegocio = append(a.alNegocio, av)
 }
 
 func TestCambiarEstadoAvisaALaDuena(t *testing.T) {

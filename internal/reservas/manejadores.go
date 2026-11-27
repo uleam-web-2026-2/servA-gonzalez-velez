@@ -92,7 +92,11 @@ func (m *Manejador) crear(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := m.Repo.CrearReserva(&reserva); err != nil {
+	servicio := m.Servicio
+	if servicio == nil {
+		servicio = NuevoServicio(m.Repo)
+	}
+	if err := servicio.Crear(&reserva); err != nil {
 		respuesta.Error(w, http.StatusInternalServerError,
 			"error_base", "No se pudo guardar")
 		return
