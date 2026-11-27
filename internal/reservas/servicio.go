@@ -2,8 +2,14 @@ package reservas
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"time"
+)
+
+var (
+	ErrEstadoInvalido = errors.New("estado no permitido")
+	ErrTransicion     = errors.New("transición no permitida")
 )
 
 var siguientes = map[string][]string{
@@ -37,4 +43,48 @@ func validarReserva(reserva Reserva) error {
 		return errors.New("El total debe ser mayor que cero")
 	}
 	return nil
+}
+
+// Servicio concentra los casos de uso de reservas sin depender del transporte HTTP.
+type Servicio struct {
+	repo   Repositorio
+	avisos Avisador
+}
+
+func NuevoServicio(repo Repositorio) *Servicio {
+	return &Servicio{repo: repo}
+}
+
+// AvisarCon conecta un avisador opcional para notificar cambios de estado al dueño.
+func (s *Servicio) AvisarCon(a Avisador) {
+	s.avisos = a
+}
+
+// CambiarEstado valida la transición, persiste el nuevo estado y solo después
+// de guardar avisa al dueño de la reserva.
+func (s *Servicio) CambiarEstado(id uint, nuevo string) (Reserva, error) {
+	if !estadosValidos[nuevo] {
+		return Reserva{}, fmt.Errorf("%w: %s", ErrEstadoInvalido, nuevo)
+	}
+	reserva, err := s.repo.BuscarReserva(id)
+	if err != nil {
+		return reserva, err
+	}
+	if !puedePasar(reserva.Estado, nuevo) {
+		return reserva, fmt.Errorf("%w: de %s no se puede pasar a %s", ErrTransicion, reserva.Estado, nuevo)
+	}
+	reserva.Estado = nuevo
+	if err := s.repo.GuardarReserva(&reserva); err != nil {
+		return reserva, err
+	}
+	// Después de guardar: no se avisa de algo que no quedó en la base.
+	// Se le avisa al dueño de la reserva, y a nadie más.
+	if s.avisos != nil && reserva.CreadoPor != "" {
+		s.avisos.Enviar(reserva.CreadoPor, Aviso{
+			Tipo:   "estado_cambiado",
+			ID:     reserva.ID,
+			Estado: reserva.Estado,
+		})
+	}
+	return reserva, nil
 }

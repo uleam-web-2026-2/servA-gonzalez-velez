@@ -12,4 +12,5 @@ type Reserva struct {
 	FechaFin    string
 	Total       float64
 	Estado      string
+	CreadoPor   string
 }

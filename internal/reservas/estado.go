@@ -33,28 +33,27 @@ func (m *Manejador) cambiarEstado(w http.ResponseWriter, r *http.Request) {
 			"estado no permitido: "+pedido.Estado)
 		return
 	}
-	if m.Repo == nil {
+
+	servicio := m.Servicio
+	if servicio == nil && m.Repo != nil {
+		servicio = NuevoServicio(m.Repo)
+	}
+	if servicio == nil {
 		respuesta.Error(w, http.StatusInternalServerError,
 			"no se pudo leer")
 		return
 	}
-	reserva, err := m.Repo.BuscarReserva(uint(id))
+
+	reserva, err := servicio.CambiarEstado(uint(id), pedido.Estado)
+	if errors.Is(err, ErrEstadoInvalido) || errors.Is(err, ErrTransicion) {
+		respuesta.Error(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	if errors.Is(err, ErrNoEncontrado) {
 		respuesta.Error(w, http.StatusNotFound, "no existe la reserva")
 		return
 	}
 	if err != nil {
-		respuesta.Error(w, http.StatusInternalServerError, "no se pudo leer")
-		return
-	}
-	// La regla del negocio: se compara el estado que TIENE con el que PIDEN.
-	if !puedePasar(reserva.Estado, pedido.Estado) {
-		respuesta.Error(w, http.StatusUnprocessableEntity,
-			"de "+reserva.Estado+" no se puede pasar a "+pedido.Estado)
-		return
-	}
-	reserva.Estado = pedido.Estado
-	if err := m.Repo.GuardarReserva(&reserva); err != nil {
 		respuesta.Error(w, http.StatusInternalServerError, "no se pudo guardar")
 		return
 	}

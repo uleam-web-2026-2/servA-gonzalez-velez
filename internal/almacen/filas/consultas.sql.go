@@ -10,7 +10,7 @@ import (
 )
 
 const buscarReserva = `-- name: BuscarReserva :one
-SELECT id, cliente_id, vehiculo_id, fecha_inicio, fecha_fin, total, estado
+SELECT id, cliente_id, vehiculo_id, fecha_inicio, fecha_fin, total, estado, creado_por
 FROM reservas
 WHERE id = $1
 `
@@ -26,13 +26,14 @@ func (q *Queries) BuscarReserva(ctx context.Context, id int64) (Reserva, error) 
 		&i.FechaFin,
 		&i.Total,
 		&i.Estado,
+		&i.CreadoPor,
 	)
 	return i, err
 }
 
 const guardarReserva = `-- name: GuardarReserva :execrows
 UPDATE reservas
-SET cliente_id = $2, vehiculo_id = $3, fecha_inicio = $4, fecha_fin = $5, total = $6, estado = $7
+SET cliente_id = $2, vehiculo_id = $3, fecha_inicio = $4, fecha_fin = $5, total = $6, estado = $7, creado_por = $8
 WHERE id = $1
 `
 
@@ -44,6 +45,7 @@ type GuardarReservaParams struct {
 	FechaFin    string
 	Total       float64
 	Estado      string
+	CreadoPor   string
 }
 
 func (q *Queries) GuardarReserva(ctx context.Context, arg GuardarReservaParams) (int64, error) {
@@ -55,6 +57,7 @@ func (q *Queries) GuardarReserva(ctx context.Context, arg GuardarReservaParams) 
 		arg.FechaFin,
 		arg.Total,
 		arg.Estado,
+		arg.CreadoPor,
 	)
 	if err != nil {
 		return 0, err

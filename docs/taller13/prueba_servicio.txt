@@ -1,0 +1,8 @@
+=== RUN   TestCambiarEstadoAvisaALaDuena
+--- PASS: TestCambiarEstadoAvisaALaDuena (0.00s)
+=== RUN   TestTransicionProhibidaNoAvisa
+--- PASS: TestTransicionProhibidaNoAvisa (0.00s)
+=== RUN   TestErrorAlGuardarNoAvisa
+--- PASS: TestErrorAlGuardarNoAvisa (0.00s)
+PASS
+ok  	github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/reservas	1.402s

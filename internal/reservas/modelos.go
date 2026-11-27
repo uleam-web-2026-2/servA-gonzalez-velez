@@ -55,6 +55,7 @@ type Reserva struct {
 	FechaFin    string   `gorm:"not null"`
 	Total       float64  `gorm:"not null"`
 	Estado      string   `gorm:"not null"`
+	CreadoPor   string   `gorm:"not null;default:''"`
 	Pagos       []Pago   `gorm:"foreignKey:ReservaID"`
 }
 

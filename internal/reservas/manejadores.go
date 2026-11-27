@@ -12,7 +12,10 @@ import (
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/sesion"
 )
 
-type Manejador struct{ Repo Repositorio }
+type Manejador struct {
+	Repo     Repositorio
+	Servicio *Servicio
+}
 
 // Rutas registra el CRUD de reservas y los listados del modelo agrupados por nivel.
 func (m *Manejador) Rutas(r chi.Router, tokens *sesion.Tokens) {
@@ -47,6 +50,11 @@ func (m *Manejador) crear(w http.ResponseWriter, r *http.Request) {
 	reserva := pedido.aEntidad()
 	reserva.ID = 0
 	reserva.Estado = "pendiente"
+	// El dueño de la reserva sale del token, nunca del cuerpo.
+	// Así la reserva sabe a quién avisarle cuando cambie de estado.
+	if s, ok := sesion.De(r); ok {
+		reserva.CreadoPor = s.Nombre
+	}
 
 	if err := validarReserva(reserva); err != nil {
 		respuesta.Error(w, http.StatusUnprocessableEntity,

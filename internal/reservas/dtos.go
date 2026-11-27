@@ -81,6 +81,7 @@ type ReservaRespuesta struct {
 	FechaFin    string    `json:"FechaFin"`
 	Total       float64   `json:"Total"`
 	Estado      string    `json:"Estado"`
+	CreadoPor   string    `json:"CreadoPor,omitempty"`
 	Cliente     *Cliente  `json:"Cliente,omitempty"`
 	Vehiculo    *Vehiculo `json:"Vehiculo,omitempty"`
 	Pagos       []Pago    `json:"Pagos,omitempty"`
@@ -105,6 +106,7 @@ func NuevaRespuesta(r Reserva) ReservaRespuesta {
 		FechaFin:    r.FechaFin,
 		Total:       r.Total,
 		Estado:      r.Estado,
+		CreadoPor:   r.CreadoPor,
 		Cliente:     clientePtr,
 		Vehiculo:    vehiculoPtr,
 		Pagos:       r.Pagos,

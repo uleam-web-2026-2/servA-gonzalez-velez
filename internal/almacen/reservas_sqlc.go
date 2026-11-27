@@ -37,6 +37,7 @@ func (a *ReservasSqlc) BuscarReserva(id uint) (reservas.Reserva, error) {
 		FechaFin:    f.FechaFin,
 		Total:       f.Total,
 		Estado:      f.Estado,
+		CreadoPor:   f.CreadoPor,
 	}, nil
 }
 
@@ -49,6 +50,7 @@ func (a *ReservasSqlc) GuardarReserva(r *reservas.Reserva) error {
 		FechaFin:    r.FechaFin,
 		Total:       r.Total,
 		Estado:      r.Estado,
+		CreadoPor:   r.CreadoPor,
 	})
 	if err == nil && n == 0 {
 		return reservas.ErrNoEncontrado

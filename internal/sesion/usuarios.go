@@ -41,8 +41,9 @@ func (Usuario) TableName() string {
 // INVENTADOS, solo para probar: nunca una contraseña real.
 func Sembrar(db *gorm.DB) error {
 	ejemplos := []struct{ nombre, rol, clave string }{
-		{"ana", RolCliente, "ana-2026"}, // CAMBIEN el rol
-		{"luis", RolAgente, "luis-2026"}, // CAMBIEN el rol
+		{"ana", RolCliente, "ana-2026"},
+		{"eva", RolCliente, "eva-2026"}, // otra clienta: no debe recibir los avisos de ana
+		{"luis", RolAgente, "luis-2026"},
 	}
 	for _, e := range ejemplos {
 		// bcrypt calcula el resumen: eso es lo que se guarda.
