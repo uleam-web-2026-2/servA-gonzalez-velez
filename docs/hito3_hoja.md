@@ -8,13 +8,13 @@ Pareja: `Gonzalez Reina Isaac Mateo` y `Velez Briones Jipson Jordan` · Producto
 
 > **Importante antes del cierre:** reemplazar los dominios de ejemplo por las URLs HTTPS definitivas publicadas en Dokploy y verificar cada enlace y cuenta desde una ventana privada.
 
-- **API:** `https://api.rentcar.tu-dominio.com` (`GET /salud` -> `200`)
-- **Microservicio de pagos:** `https://pagos.rentcar.tu-dominio.com` (`GET /salud` -> `200`)
-- **Cliente web:** `https://app.rentcar.tu-dominio.com`
-- **Servidor MCP:** `https://api.rentcar.tu-dominio.com/mcp` (`GET /salud` en la misma API -> `200`)
-- **Contrato publicado:** `https://api.rentcar.tu-dominio.com/docs`
-- **Ruta del registro:** `https://app.rentcar.tu-dominio.com/registro`
-- **Ruta del aviso de privacidad:** `https://app.rentcar.tu-dominio.com/privacidad`
+- **API:** `https://rentcar-api.codidevs.com` (`GET /salud` -> `200`)
+- **Microservicio de pagos:** `https://rentcar-pagos.codidevs.com` (`GET /salud` -> `200`)
+- **Cliente web:** `https://rentcar.codidevs.com`
+- **Servidor MCP:** `https://rentcar-api.codidevs.com/mcp` (`GET /salud` en la misma API -> `200`)
+- **Contrato publicado:** `https://rentcar-api.codidevs.com/docs`
+- **Ruta del registro:** `https://rentcar.codidevs.com/registro`
+- **Ruta del aviso de privacidad:** `https://rentcar.codidevs.com/privacidad`
 
 ### Usuarios de demostración (inventados, activos hasta el viernes 11)
 | Rol | Usuario | Clave | Uso |
@@ -90,7 +90,7 @@ Pareja: `Gonzalez Reina Isaac Mateo` y `Velez Briones Jipson Jordan` · Producto
 
 ## 5. Los avisos del WebSocket
 
-- **Dirección:** `wss://api.rentcar.tu-dominio.com/ws?token=<token>`
+- **Dirección:** `wss://rentcar-api.codidevs.com/ws?token=<token>`
 
 | `tipo` | Cuándo se emite | Quién lo recibe |
 | --- | --- | --- |
@@ -167,7 +167,7 @@ Pareja: `Gonzalez Reina Isaac Mateo` y `Velez Briones Jipson Jordan` · Producto
 
 ## 10. Recuadro de cumplimiento
 
-- ☐ Todo publicado con HTTPS
+- ☑ Todo publicado con HTTPS
 - ☑ Contrato sin «(plan)» (`redocly lint` 0 errores, 0 avisos)
 - ☑ Cliente completo de los dos roles
 - ☐ Cinco pruebas con sus cambios
