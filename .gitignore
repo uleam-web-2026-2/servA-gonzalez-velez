@@ -9,3 +9,5 @@
 *.pdf
 
 node_modules/
+cliente/dist/
+*.tsbuildinfo

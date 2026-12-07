@@ -16,22 +16,22 @@ import (
 // Avisos mantiene las conexiones WebSocket abiertas agrupadas por usuario y por rol
 // para enviar cada aviso únicamente a quien le corresponde.
 type Avisos struct {
-	tokens  *sesion.Tokens
-	origen  string
-	mu      sync.Mutex
-	canales map[string][]chan reservas.Aviso
-	porRol  map[string][]chan reservas.Aviso
+	tokens   *sesion.Tokens
+	origenes []string
+	mu       sync.Mutex
+	canales  map[string][]chan reservas.Aviso
+	porRol   map[string][]chan reservas.Aviso
 }
 
 var _ reservas.Avisador = (*Avisos)(nil)
 
-// NuevosAvisos crea el gestor de conexiones WebSocket restringido al origen indicado.
-func NuevosAvisos(tokens *sesion.Tokens, origen string) *Avisos {
+// NuevosAvisos crea el gestor de conexiones WebSocket restringido a los orígenes indicados.
+func NuevosAvisos(tokens *sesion.Tokens, origenes ...string) *Avisos {
 	return &Avisos{
-		tokens:  tokens,
-		origen:  origen,
-		canales: make(map[string][]chan reservas.Aviso),
-		porRol:  make(map[string][]chan reservas.Aviso),
+		tokens:   tokens,
+		origenes: origenes,
+		canales:  make(map[string][]chan reservas.Aviso),
+		porRol:   make(map[string][]chan reservas.Aviso),
 	}
 }
 
@@ -100,7 +100,7 @@ func (a *Avisos) Conectar(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		OriginPatterns: []string{a.origen}, // el mismo origen que CORS
+		OriginPatterns: a.origenes, // los mismos orígenes que CORS
 	})
 	if err != nil {
 		return // Accept ya respondió el error (403 si el origen no es el permitido)
