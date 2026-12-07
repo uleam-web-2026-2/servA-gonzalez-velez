@@ -1,0 +1,29 @@
+type Query {
+  reservasPorEstado: [ReporteEstado!]!
+  vehiculosMasReservados(limite: Int): [ReporteVehiculo!]!
+}
+
+type ReporteEstado {
+  estado: String!
+  cantidad: Int!
+  total: Float!
+}
+
+type ReporteVehiculo {
+  vehiculoId: Int!
+  marca: String!
+  modelo: String!
+  tipo: String!
+  cantidadReservas: Int!
+  ingresosTotales: Float!
+  reservas: [ReservaResumen!]!
+}
+
+type ReservaResumen {
+  id: Int!
+  estado: String!
+  fechaInicio: String!
+  fechaFin: String!
+  total: Float!
+  vehiculo: ReporteVehiculo
+}
