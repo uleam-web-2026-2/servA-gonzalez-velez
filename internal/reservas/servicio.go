@@ -10,11 +10,13 @@ import (
 var (
 	ErrEstadoInvalido = errors.New("estado no permitido")
 	ErrTransicion     = errors.New("transición no permitida")
+	ErrInvalido       = errors.New("datos inválidos")
 )
 
 var siguientes = map[string][]string{
 	"pendiente":  {"confirmada", "cancelada"},
-	"confirmada": {"en_curso", "cancelada"},
+	"confirmada": {"pagada", "en_curso", "cancelada"},
+	"pagada":     {"en_curso", "cancelada"}, // solo se alcanza cuando se aprueba el pago
 	"en_curso":   {"finalizada"},
 	"finalizada": {},
 	"cancelada":  {},
@@ -49,10 +51,23 @@ func validarReserva(reserva Reserva) error {
 type Servicio struct {
 	repo   Repositorio
 	avisos Avisador
+	pagos  RepositorioPagos
+	embudo func(usuario string)
 }
 
 func NuevoServicio(repo Repositorio) *Servicio {
 	return &Servicio{repo: repo}
+}
+
+// RegistrarPagoConCuponEn conecta una función opcional para anotar en el embudo
+// cuando un usuario completa un pago aprobado usando un cupón.
+func (s *Servicio) RegistrarPagoConCuponEn(fn func(usuario string)) {
+	s.embudo = fn
+}
+
+// ListarVehiculos expone el catálogo de vehículos desde la capa de negocio.
+func (s *Servicio) ListarVehiculos() ([]Vehiculo, error) {
+	return s.repo.ListarVehiculos()
 }
 
 // AvisarCon conecta un avisador opcional para notificar cambios de estado al dueño
@@ -82,6 +97,9 @@ func (s *Servicio) Crear(reserva *Reserva) error {
 func (s *Servicio) CambiarEstado(id uint, nuevo string) (Reserva, error) {
 	if !estadosValidos[nuevo] {
 		return Reserva{}, fmt.Errorf("%w: %s", ErrEstadoInvalido, nuevo)
+	}
+	if nuevo == EstadoPagada {
+		return Reserva{}, fmt.Errorf("%w: una reserva queda pagada solo cuando se aprueba su pago", ErrTransicion)
 	}
 	reserva, err := s.repo.BuscarReserva(id)
 	if err != nil {

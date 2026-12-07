@@ -21,13 +21,13 @@ type Usuario struct {
 	Rol        string   `gorm:"not null" json:"Rol"` // administrador | agente
 }
 
-// Cliente es quien solicita el alquiler.
+// Cliente es quien solicita el alquiler. No se pide cédula (protección de datos).
 type Cliente struct {
 	ID       uint   `gorm:"primaryKey" json:"ID"`
 	Nombre   string `gorm:"not null" json:"Nombre"`
 	Correo   string `gorm:"not null" json:"Correo"`
 	Telefono string `json:"Telefono"`
-	Cedula   string `gorm:"not null" json:"Cedula"`
+	Cedula   string `gorm:"default:''" json:"-"`
 }
 
 // Vehiculo es el lado del uno: un vehículo tiene muchas reservas.
@@ -73,6 +73,7 @@ type Pago struct {
 var estadosValidos = map[string]bool{
 	"pendiente":  true,
 	"confirmada": true,
+	"pagada":     true,
 	"en_curso":   true,
 	"finalizada": true,
 	"cancelada":  true,

@@ -5,8 +5,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en .env}
       POSTGRES_DB: ${POSTGRES_DB:-rentcar}
+      DB_API_PASSWORD: ${DB_API_PASSWORD:?Defina DB_API_PASSWORD en .env}
+      CLAVE_COLA: ${CLAVE_COLA:?Defina CLAVE_COLA en .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./db/inicio:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-rentcar}"]
       interval: 2s
@@ -23,8 +26,6 @@ services:
     environment:
       DATABASE_URL: host=db user=${POSTGRES_USER:-postgres} password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en .env} dbname=${POSTGRES_DB:-rentcar} port=5432
       DATABASE_URL_MIGRACION: host=db user=${POSTGRES_USER:-postgres} password=${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en .env} dbname=${POSTGRES_DB:-rentcar} port=5432
-      DB_API_USER: ${DB_API_USER:-rentcar_api}
-      DB_API_PASSWORD: ${DB_API_PASSWORD:?Defina DB_API_PASSWORD en .env}
       CLAVE_FIRMA: ${CLAVE_FIRMA:?Defina CLAVE_FIRMA en .env}
     restart: "no"
 
@@ -37,9 +38,26 @@ services:
       DATABASE_URL: host=db user=${DB_API_USER:-rentcar_api} password=${DB_API_PASSWORD:?Defina DB_API_PASSWORD en .env} dbname=${POSTGRES_DB:-rentcar} port=5432
       CLAVE_FIRMA: ${CLAVE_FIRMA:?Defina CLAVE_FIRMA en .env}
       PUERTO: ${PUERTO:-8080}
+      ORIGENES_PERMITIDOS: ${ORIGENES_PERMITIDOS:-http://localhost:5173}
       TIEMPO_ESPERA_SEGUNDOS: ${TIEMPO_ESPERA_SEGUNDOS:-5}
+      PROVEEDOR_IA: ${PROVEEDOR_IA:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      LIMITE_IA_POR_HORA: ${LIMITE_IA_POR_HORA:-10}
     ports:
       - "${PUERTO:-8080}:${PUERTO:-8080}"
+
+  pagos:
+    build: ./pagos
+    depends_on:
+      migrador:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en .env}@db:5432/pagos?sslmode=disable
+      COLA_URL: postgres://pagos_cola:${CLAVE_COLA:?Defina CLAVE_COLA en .env}@db:5432/${POSTGRES_DB:-rentcar}?sslmode=disable
+      PORT: "8091"
+    ports:
+      - "8091:8091"
 
 volumes:
   pgdata:
