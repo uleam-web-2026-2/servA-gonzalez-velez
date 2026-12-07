@@ -222,3 +222,91 @@ El rol de cada conexión sale de `s.Rol`, leído del JWT validado en `Avisos.Con
 La decisión de qué rol recibe el aviso de nueva reserva se toma en **`Avisos`** (`internal/transporte/avisos.go`, dentro de `AvisarAlNegocio`, que envía únicamente a `a.porRol[sesion.RolAgente]`) y **no** en `internal/reservas/servicio.go`. Elegimos hacerlo en `Avisos` para mantener el dominio (`internal/reservas`) desacoplado tanto del protocolo WebSocket como de los roles de sesión: `Servicio.Crear` solo notifica el hecho de negocio (`Aviso{Tipo: "reserva_nueva", ID: reserva.ID, Estado: reserva.Estado}`) a través de la interfaz `Avisador`.
 
 Si a un usuario le cambian el rol en la base de datos mientras tiene la conexión WebSocket abierta, seguirá recibiendo (o dejando de recibir) los avisos según el rol con el que se conectó originalmente, porque `s.Rol` proviene del token leído una sola vez en `Conectar` y queda registrado en `porRol[rol]` en memoria hasta que cierre la conexión y vuelva a conectarse con un token nuevo.
+
+
+## Hito 3
+
+### 1. Broker o tabla de pendientes para la cola
+
+#### Qué elegimos
+Una tabla de pendientes en PostgreSQL (`cola.mensajes`, dentro de un esquema separado `cola` en la base de la API), leída con `SELECT ... FOR UPDATE SKIP LOCKED` cada 2 segundos y accedida por el microservicio `pagos` mediante un rol dedicado de mínimo privilegio (`pagos_cola`).
+
+#### Qué descartamos
+Desplegar un broker externo (RabbitMQ, Redis Streams o NATS) como servicio adicional.
+
+#### Por qué
+La tabla en PostgreSQL nos permite aplicar el patrón *Transactional Outbox*: la API guarda `solicitudes_pago` e inserta el mensaje `cobro_pedido` dentro de la misma transacción SQL, evitando pagos huérfanos o mensajes perdidos sin operar un cuarto servicio de infraestructura.
+
+### 2. Cómo evitan cobrar dos veces
+
+#### Qué elegimos
+Una clave de idempotencia única (`clave`, generada con `crypto/rand.Text()` en la API al solicitar el cobro) almacenada como `PRIMARY KEY` de la tabla `cobros` en la base independiente de `pagos`, registrada mediante `INSERT ... ON CONFLICT (clave) DO NOTHING RETURNING clave`.
+
+#### Qué descartamos
+Validar duplicados en memoria o con un `SELECT` previo seguido de un `INSERT` en la aplicación.
+
+#### Por qué
+La restricción `PRIMARY KEY` en PostgreSQL es atómica incluso cuando dos instancias de `pagos` reciben el mismo mensaje a la vez; si el cobro ya terminó, `pagos` no vuelve a invocar la pasarela y solo reenvía el resultado guardado, como comprueba `TestMismoPagoDosVecesSeCobraUnaVez`.
+
+### 3. WebSocket frente a SSE y sondeo
+
+#### Qué elegimos
+WebSocket autenticado en `GET /ws?token=<jwt>` con validación de origen (`ORIGENES_PERMITIDOS`) y entrega filtrada por usuario (`canales[quien]`) y por rol (`porRol[agente]`).
+
+#### Qué descartamos
+Sondeo periódico (*polling*) desde el cliente y Server-Sent Events (SSE).
+
+#### Por qué
+El sondeo desperdicia peticiones y añade latencia visible cuando cambian estados o se aprueban pagos asíncronos; SSE queda limitado a navegadores web unidireccionales, mientras WebSocket funciona de forma nativa en web y móvil, entrega avisos instantáneos sin recargar y cumple el criterio 2.3.
+
+### 4. Por qué los reportes van por GraphQL y el resto por REST
+
+#### Qué elegimos
+Un endpoint `POST /graphql` restringido al rol `agente` con límite de profundidad (`MaxProfundidad = 5`) para los reportes (`reservasPorEstado` y `vehiculosMasReservados`), manteniendo el CRUD transaccional en REST.
+
+#### Qué descartamos
+Migrar toda la API a GraphQL o crear múltiples endpoints REST rígidos para cada agregación de reportes.
+
+#### Por qué
+En el CRUD principal REST ofrece caché HTTP, códigos de estado claros (`201`, `202`, `403`, `409`, `422`) y contrato OpenAPI validado; en reportes, GraphQL permite que la pantalla de `agente` pida exactamente los campos agregados que necesita sin multiplicar rutas, protegiendo el servidor contra consultas anidadas abusivas mediante el límite de profundidad.
+
+### 5. La plataforma del cliente
+
+#### Qué elegimos
+Aplicación web responsiva (SPA) en Vite + React + TypeScript gestionada con `bun`, desplegada en contenedor Nginx con HTTPS en Dokploy.
+
+#### Qué descartamos
+Una aplicación móvil nativa (Android/iOS) o de escritorio.
+
+#### Por qué
+Una persona que llega desde una publicación en redes sociales (`?ref=...`) puede abrir RentCar en segundos sin descargar ni instalar un APK, lo que reduce la fricción del embudo, permite medir visitas directamente con Cloudflare Web Analytics y facilita mostrar las etiquetas Open Graph y el aviso de privacidad.
+
+### 6. Qué cambiaron por las pruebas con usuarios que no habrían visto solos
+
+#### Qué cambiamos
+*(Se completará con el resumen de los al menos 3 cambios reales realizados a partir de las pruebas `P1`–`P5` documentadas en `docs/hito3/pruebas/resultados.md` y sus commits correspondientes).*
+
+#### Por qué
+Al observar a personas ajenas al desarrollo usar RentCar sin ayuda, emergen problemas de claridad en mensajes de la API, flujo de reserva y retroalimentación de estados que el equipo técnico suele pasar por alto por conocer el sistema internamente.
+
+### 7. Los dos proveedores de IA y cómo se cambia de uno a otro
+
+#### Qué elegimos
+Google Gemini (`gemini-2.5-flash-lite`) y Groq (`llama-3.3-70b-versatile`) detrás de la interfaz `asistente.Modelo` (`internal/asistente/asistente.go`), con adaptadores HTTP independientes en `internal/modelos/` seleccionados únicamente mediante la variable de entorno `PROVEEDOR_IA` (`gemini` o `groq`).
+
+#### Qué descartamos
+Llamar al SDK de un proveedor directamente desde el cliente web o acoplar el código de negocio a un solo proveedor.
+
+#### Por qué
+Llamar desde el servidor protege las claves en variables de entorno, permite aplicar límite por usuario (`429`) y timeout de 4 s con respaldo `503`, y la interfaz `Modelo` permite cambiar entre Gemini y Groq sin tocar una sola línea de la lógica de negocio.
+
+### 8. Qué herramientas expone el servidor MCP y cuáles dejaron fuera, y por qué
+
+#### Qué elegimos
+Exponer en `/mcp` (Streamable HTTP con el SDK oficial `go-sdk v1.8.0`) cinco herramientas que delegan en `reservas.Servicio` usando la identidad `Quien` del token: `mis_reservas`, `ver_reserva`, `crear_reserva`, `cancelar_mi_reserva` y `cambiar_estado`.
+
+#### Qué descartamos
+Exponer `borrar_reserva` y `pagar_reserva` como herramientas MCP.
+
+#### Por qué
+`borrar_reserva` es una acción destructiva irreversible que un asistente podría ejecutar por un malentendido en lenguaje natural, y `pagar_reserva` requiere datos de tarjeta que nunca deben pasar por el historial de conversación de un modelo de IA.

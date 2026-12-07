@@ -95,6 +95,12 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ReservaNueva" }
+            example:
+              cliente_id: 1
+              vehiculo_id: 1
+              fecha_inicio: "2026-12-12"
+              fecha_fin: "2026-12-14"
+              total: 70.0
       responses:
         "201":
           description: La reserva creada
@@ -180,6 +186,18 @@ paths:
         "401": { $ref: "#/components/responses/Error401" }
         "403": { $ref: "#/components/responses/Error403" }
         "404": { $ref: "#/components/responses/Error404" }
+  /salud:
+    get:
+      operationId: verificarSalud
+      summary: Comprueba que la API está viva
+      security: []
+      responses:
+        "200":
+          description: El servicio responde correctamente
+          content:
+            text/plain:
+              schema: { type: string, example: "ok" }
+        "405": { $ref: "#/components/responses/Error405" }
   /login:
     post:
       operationId: iniciarSesion
@@ -195,6 +213,7 @@ paths:
               properties:
                 usuario: { type: string }
                 clave: { type: string }
+            example: { usuario: "ana", clave: "ana-2026" }
       responses:
         "200":
           description: El token de la sesión
@@ -205,8 +224,115 @@ paths:
                 required: [token]
                 properties:
                   token: { type: string }
+                  usuario: { type: string }
+                  rol: { type: string }
         "400": { $ref: "#/components/responses/Error400" }
         "401": { $ref: "#/components/responses/Error401" }
+        "429": { $ref: "#/components/responses/Error429" }
+  /registro:
+    post:
+      operationId: registrarCuenta
+      summary: Crea una cuenta de cliente y registra su origen en el embudo
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuario, clave]
+              properties:
+                usuario: { type: string, minLength: 3 }
+                correo: { type: string, format: email }
+                clave: { type: string, minLength: 6 }
+                origen: { type: string }
+                acepta_contacto: { type: boolean }
+            example:
+              usuario: "carlos2026"
+              correo: "carlos@example.com"
+              clave: "clave-segura-2026"
+              origen: "tiktok"
+              acepta_contacto: true
+      responses:
+        "201":
+          description: Cuenta creada y sesión iniciada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: { type: string }
+                  usuario: { type: string }
+                  rol: { type: string }
+        "400": { $ref: "#/components/responses/Error400" }
+        "409": { $ref: "#/components/responses/Error409" }
+        "422": { $ref: "#/components/responses/Error422" }
+  /reservas/{id}/pago:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    post:
+      operationId: pagarReserva
+      summary: Pide el cobro de una reserva confirmada mediante cola (Pago de prueba)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PagoNuevo" }
+            example: { tarjeta: "4242 4242 4242 4242", cupon: "BIENVENIDA10" }
+      responses:
+        "202":
+          description: El pago quedó pendiente en la cola
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SolicitudPago" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "409": { $ref: "#/components/responses/Error409" }
+        "422": { $ref: "#/components/responses/Error422" }
+    get:
+      operationId: verPagoReserva
+      summary: Devuelve la última solicitud de pago de una reserva
+      responses:
+        "200":
+          description: Estado actual del pago
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SolicitudPago" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+  /reservas/interpretar:
+    post:
+      operationId: interpretarFraseReserva
+      summary: Convierte una frase en lenguaje natural en una sugerencia de reserva usando IA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto]
+              properties:
+                texto: { type: string, maxLength: 300 }
+            example: { texto: "Quiero una camioneta del 12 al 15 de diciembre" }
+      responses:
+        "200":
+          description: Sugerencia estructurada para confirmar en el formulario
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SugerenciaIA" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "422": { $ref: "#/components/responses/Error422" }
+        "429": { $ref: "#/components/responses/Error429" }
+        "503": { $ref: "#/components/responses/Error503" }
 components:
   securitySchemes:
     sesion:
@@ -216,7 +342,7 @@ components:
   schemas:
     EstadoReserva:
       type: string
-      enum: [pendiente, confirmada, en_curso, finalizada, cancelada]
+      enum: [pendiente, confirmada, pagada, en_curso, finalizada, cancelada]
     Sucursal:
       type: object
       required: [ID, Nombre, Ciudad, Direccion, Activa]
@@ -238,13 +364,12 @@ components:
         Rol: { type: string, enum: [administrador, agente] }
     Cliente:
       type: object
-      required: [ID, Nombre, Correo, Telefono, Cedula]
+      required: [ID, Nombre, Correo]
       properties:
         ID: { type: integer, readOnly: true }
         Nombre: { type: string }
         Correo: { type: string, format: email }
         Telefono: { type: string }
-        Cedula: { type: string }
     Vehiculo:
       type: object
       required: [ID, SucursalID, Marca, Modelo, Tipo, PrecioDia, EstadoFlota]
@@ -289,14 +414,38 @@ components:
           items: { $ref: "#/components/schemas/Pago" }
     ReservaNueva:
       type: object
-      required: [ClienteID, VehiculoID, FechaInicio, FechaFin, Total, Estado]
+      required: [cliente_id, vehiculo_id, fecha_inicio, fecha_fin, total]
       properties:
-        ClienteID: { type: integer, example: 1 }
-        VehiculoID: { type: integer, example: 1 }
-        FechaInicio: { type: string, format: date, example: "2026-11-01" }
-        FechaFin: { type: string, format: date, example: "2026-11-04" }
-        Total: { type: number, example: 105.0 }
-        Estado: { $ref: "#/components/schemas/EstadoReserva" }
+        cliente_id: { type: integer, example: 1 }
+        vehiculo_id: { type: integer, example: 1 }
+        fecha_inicio: { type: string, format: date, example: "2026-12-12" }
+        fecha_fin: { type: string, format: date, example: "2026-12-14" }
+        total: { type: number, example: 70.0 }
+    PagoNuevo:
+      type: object
+      required: [tarjeta]
+      properties:
+        tarjeta: { type: string, example: "4242 4242 4242 4242" }
+        cupon: { type: string, example: "BIENVENIDA10" }
+    SolicitudPago:
+      type: object
+      required: [reserva_id, monto, estado]
+      properties:
+        id: { type: integer, readOnly: true }
+        reserva_id: { type: integer }
+        monto: { type: integer, description: "Monto en centavos antes del cupón" }
+        cupon: { type: string }
+        estado: { type: string, enum: [pendiente, aprobado, rechazado] }
+        monto_cobrado: { type: integer }
+        motivo: { type: string }
+    SugerenciaIA:
+      type: object
+      required: [vehiculo_id, fecha_inicio, fecha_fin, total_estimado]
+      properties:
+        vehiculo_id: { type: integer, example: 3 }
+        fecha_inicio: { type: string, format: date, example: "2026-12-12" }
+        fecha_fin: { type: string, format: date, example: "2026-12-15" }
+        total_estimado: { type: number, example: 165.0 }
     Error:
       type: object
       required: [error]
@@ -323,8 +472,28 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    Error405:
+      description: Método HTTP no permitido en esta ruta
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Error409:
+      description: Conflicto con el estado actual del recurso
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     Error422:
       description: Se entendió, pero un dato rompe una regla del negocio
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Error429:
+      description: Se superó el límite de peticiones permitidas
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Error503:
+      description: Servicio externo no disponible temporalmente
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
