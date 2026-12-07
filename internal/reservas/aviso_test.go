@@ -13,7 +13,22 @@ type repoFalso struct {
 func (r *repoFalso) ClienteExiste(uint) (bool, error)                       { return true, nil }
 func (r *repoFalso) VehiculoExiste(uint) (bool, error)                      { return true, nil }
 func (r *repoFalso) CrearReserva(*Reserva) error                            { return nil }
-func (r *repoFalso) ListarReservas(string, int, int) ([]Reserva, error)     { return nil, nil }
+func (r *repoFalso) ListarReservas(string, int, int) ([]Reserva, error) {
+	salida := make([]Reserva, 0, len(r.reservas))
+	for _, res := range r.reservas {
+		salida = append(salida, res)
+	}
+	return salida, nil
+}
+func (r *repoFalso) ListarReservasDe(creadoPor, estado string, _, _ int) ([]Reserva, error) {
+	var salida []Reserva
+	for _, res := range r.reservas {
+		if res.CreadoPor == creadoPor && (estado == "" || res.Estado == estado) {
+			salida = append(salida, res)
+		}
+	}
+	return salida, nil
+}
 func (r *repoFalso) BorrarReserva(uint) (bool, error)                       { return false, nil }
 func (r *repoFalso) ListarVehiculos() ([]Vehiculo, error)                   { return nil, nil }
 func (r *repoFalso) ListarSucursales() ([]Sucursal, error)                  { return nil, nil }

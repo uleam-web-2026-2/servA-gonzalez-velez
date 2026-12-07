@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/respuesta"
+	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/sesion"
 )
 
 // cambiarEstado: PATCH /reservas/{id} con el cuerpo {"estado": "..."}.
@@ -44,7 +45,16 @@ func (m *Manejador) cambiarEstado(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	reserva, err := servicio.CambiarEstado(uint(id), pedido.Estado)
+	var reserva Reserva
+	if s, ok := sesion.De(r); ok {
+		reserva, err = servicio.CambiarEstadoPor(Quien{Nombre: s.Nombre, Administra: s.Administra()}, uint(id), pedido.Estado)
+	} else {
+		reserva, err = servicio.CambiarEstado(uint(id), pedido.Estado)
+	}
+	if errors.Is(err, ErrSinPermiso) {
+		respuesta.Error(w, http.StatusForbidden, err.Error())
+		return
+	}
 	if errors.Is(err, ErrEstadoInvalido) || errors.Is(err, ErrTransicion) {
 		respuesta.Error(w, http.StatusUnprocessableEntity, err.Error())
 		return

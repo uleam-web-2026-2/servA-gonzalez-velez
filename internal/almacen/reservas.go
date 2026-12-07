@@ -56,6 +56,22 @@ func (a *Reservas) ListarReservas(estado string, limit, offset int) ([]reservas.
 	return lista, err
 }
 
+func (a *Reservas) ListarReservasDe(creadoPor, estado string, limit, offset int) ([]reservas.Reserva, error) {
+	var lista []reservas.Reserva
+	query := a.DB.Debug().Where("creado_por = ?", creadoPor)
+	if estado != "" {
+		query = query.Where("estado = ?", estado)
+	}
+	if limit > 0 {
+		query = query.Limit(limit)
+	}
+	if offset > 0 {
+		query = query.Offset(offset)
+	}
+	err := query.Find(&lista).Error
+	return lista, err
+}
+
 func (a *Reservas) BuscarReserva(id uint) (reservas.Reserva, error) {
 	var reserva reservas.Reserva
 	err := a.DB.First(&reserva, id).Error

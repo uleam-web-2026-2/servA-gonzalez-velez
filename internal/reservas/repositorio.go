@@ -11,6 +11,7 @@ type Repositorio interface {
 	VehiculoExiste(id uint) (bool, error)
 	CrearReserva(reserva *Reserva) error
 	ListarReservas(estado string, limit, offset int) ([]Reserva, error)
+	ListarReservasDe(creadoPor, estado string, limit, offset int) ([]Reserva, error)
 	BuscarReserva(id uint) (Reserva, error)
 	GuardarReserva(reserva *Reserva) error
 	BorrarReserva(id uint) (bool, error)

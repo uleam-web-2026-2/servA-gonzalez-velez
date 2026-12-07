@@ -23,6 +23,9 @@ type Sesion struct {
 	Rol       string
 }
 
+// Administra indica si la sesión pertenece al rol que gestiona el negocio.
+func (s Sesion) Administra() bool { return s.Rol == RolAgente }
+
 // datos es lo que viaja dentro del token. Cualquiera puede leerlo:
 // va codificado, no cifrado. Lo que nadie puede hacer es cambiarlo.
 type datos struct {

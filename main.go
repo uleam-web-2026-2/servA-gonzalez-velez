@@ -20,6 +20,7 @@ import (
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/asistente"
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/cola"
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/config"
+	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/herramientas"
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/middleware"
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/modelos"
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/reportes"
@@ -125,6 +126,9 @@ func main() {
 	}
 	ayudante := asistente.Nuevo(modeloIA, servicio.ListarVehiculos, cfg.TiempoIA)
 	(&transporte.Asistente{Asistente: ayudante, Limite: cfg.LimiteIA}).Rutas(r, tokens)
+
+	// Servidor MCP (/mcp): Streamable HTTP con los mismos permisos del usuario
+	r.Handle("/mcp", herramientas.Manejador(herramientas.Nuevo(servicio), tokens))
 
 	servidor := &http.Server{
 		Addr:         ":" + cfg.Puerto,

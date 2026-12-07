@@ -118,7 +118,17 @@ func (m *Manejador) listar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lista, err := m.Repo.ListarReservas(estado, limit, offset)
+	servicio := m.Servicio
+	if servicio == nil {
+		servicio = NuevoServicio(m.Repo)
+	}
+	var lista []Reserva
+	var err error
+	if s, ok := sesion.De(r); ok {
+		lista, err = servicio.ListarPara(Quien{Nombre: s.Nombre, Administra: s.Administra()}, estado, limit, offset)
+	} else {
+		lista, err = m.Repo.ListarReservas(estado, limit, offset)
+	}
 	if err != nil {
 		respuesta.Error(w, http.StatusInternalServerError,
 			"error_base", "No se pudo listar")
@@ -137,7 +147,21 @@ func (m *Manejador) verUno(w http.ResponseWriter, r *http.Request) {
 			"error_base", "No se pudo consultar")
 		return
 	}
-	reserva, err := m.Repo.BuscarReserva(id)
+	servicio := m.Servicio
+	if servicio == nil {
+		servicio = NuevoServicio(m.Repo)
+	}
+	var reserva Reserva
+	var err error
+	if s, ok := sesion.De(r); ok {
+		reserva, err = servicio.VerPara(Quien{Nombre: s.Nombre, Administra: s.Administra()}, id)
+	} else {
+		reserva, err = m.Repo.BuscarReserva(id)
+	}
+	if errors.Is(err, ErrNoEsSuya) {
+		respuesta.Error(w, http.StatusForbidden, "sin_permiso", "No tiene permiso para ver esta reserva")
+		return
+	}
 	if errors.Is(err, ErrNoEncontrado) {
 		respuesta.Error(w, http.StatusNotFound,
 			"no_encontrado", "No existe una reserva con ese id")

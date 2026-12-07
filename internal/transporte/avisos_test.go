@@ -135,7 +135,8 @@ type repoCrearFalso struct{}
 func (repoCrearFalso) ClienteExiste(uint) (bool, error)                       { return true, nil }
 func (repoCrearFalso) VehiculoExiste(uint) (bool, error)                      { return true, nil }
 func (repoCrearFalso) CrearReserva(r *reservas.Reserva) error                 { r.ID = 42; return nil }
-func (repoCrearFalso) ListarReservas(string, int, int) ([]reservas.Reserva, error) { return nil, nil }
+func (repoCrearFalso) ListarReservas(string, int, int) ([]reservas.Reserva, error)           { return nil, nil }
+func (repoCrearFalso) ListarReservasDe(string, string, int, int) ([]reservas.Reserva, error) { return nil, nil }
 func (repoCrearFalso) BuscarReserva(uint) (reservas.Reserva, error)           { return reservas.Reserva{}, nil }
 func (repoCrearFalso) GuardarReserva(*reservas.Reserva) error                 { return nil }
 func (repoCrearFalso) BorrarReserva(uint) (bool, error)                       { return false, nil }
