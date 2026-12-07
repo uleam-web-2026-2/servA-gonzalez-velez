@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"flag"
 	"log"
 	"log/slog"
@@ -29,6 +30,9 @@ import (
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/sesion"
 	"github.com/uleam-web-2026-2/servA-gonzalez-reina/internal/transporte"
 )
+
+//go:embed docs/api.html
+var contratoHTML []byte
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -80,8 +84,10 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
-	r.Get("/docs", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, "docs/api.html")
+	r.Get("/docs", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(contratoHTML)
 	})
 
 	tokens := sesion.NuevosTokens(cfg.ClaveFirma)
