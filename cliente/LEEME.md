@@ -2,6 +2,9 @@
 
 Aplicación web desarrollada con **Vite + React + TypeScript** y gestionada con **`bun`**.
 
+- **URL publicada:** `https://rentcar.codidevs.com`
+- **API conectada:** `https://rentcar-api.codidevs.com`
+
 ## Requisitos
 - [Bun](https://bun.sh) 1.1+
 
@@ -15,7 +18,7 @@ Abre `http://localhost:5173`.
 
 ## Compilación para producción
 ```bash
-VITE_URL_API=https://api.tu-dominio.com bun run build
+VITE_URL_API=https://rentcar-api.codidevs.com bun run build
 ```
 
 ## Despliegue en Dokploy

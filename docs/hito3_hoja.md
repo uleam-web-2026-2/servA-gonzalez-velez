@@ -6,8 +6,6 @@ Pareja: `Gonzalez Reina Isaac Mateo` y `Velez Briones Jipson Jordan` · Producto
 
 ## 1. Direcciones y acceso
 
-> **Importante antes del cierre:** reemplazar los dominios de ejemplo por las URLs HTTPS definitivas publicadas en Dokploy y verificar cada enlace y cuenta desde una ventana privada.
-
 - **API:** `https://rentcar-api.codidevs.com` (`GET /salud` -> `200`)
 - **Microservicio de pagos:** `https://rentcar-pagos.codidevs.com` (`GET /salud` -> `200`)
 - **Cliente web:** `https://rentcar.codidevs.com`
