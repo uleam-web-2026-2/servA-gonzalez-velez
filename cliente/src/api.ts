@@ -35,6 +35,19 @@ export interface Reserva {
   creado_por?: string;
 }
 
+export function normalizarReserva(raw: Record<string, unknown>): Reserva {
+  return {
+    id: Number(raw.id ?? raw.ID ?? 0),
+    cliente_id: Number(raw.cliente_id ?? raw.ClienteID ?? 0),
+    vehiculo_id: Number(raw.vehiculo_id ?? raw.VehiculoID ?? 0),
+    fecha_inicio: String(raw.fecha_inicio ?? raw.FechaInicio ?? ""),
+    fecha_fin: String(raw.fecha_fin ?? raw.FechaFin ?? ""),
+    total: Number(raw.total ?? raw.Total ?? 0),
+    estado: String(raw.estado ?? raw.Estado ?? ""),
+    creado_por: String(raw.creado_por ?? raw.CreadoPor ?? ""),
+  };
+}
+
 export interface SolicitudPago {
   id?: number;
   reserva_id: number;

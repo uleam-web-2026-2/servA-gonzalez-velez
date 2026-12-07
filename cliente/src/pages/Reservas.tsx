@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { apiFetch, Reserva, SesionGuardada, SolicitudPago, Vehiculo } from "../api";
+import { useSearchParams } from "react-router-dom";
+import { apiFetch, normalizarReserva, Reserva, SesionGuardada, SolicitudPago, Vehiculo } from "../api";
 
 interface Props {
   sesion: SesionGuardada;
@@ -10,26 +11,34 @@ const CUPONES_CONOCIDOS: Record<string, number> = {
   BIENVENIDA10: 10,
 };
 
+function calcularDias(inicio: string, fin: string): number {
+  const d1 = new Date(inicio + "T00:00:00");
+  const d2 = new Date(fin + "T00:00:00");
+  const diff = Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24));
+  return diff > 0 ? diff : 1;
+}
+
 export function ReservasPage({ sesion, wsTick }: Props) {
+  const [searchParams] = useSearchParams();
   const [reservas, setReservas] = useState<Reserva[]>([]);
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
 
-  // Formulario de nueva reserva + Asistente IA
+  // Asistente IA + Nueva reserva
   const [fraseIA, setFraseIA] = useState("");
   const [cargandoIA, setCargandoIA] = useState(false);
   const [infoIA, setInfoIA] = useState("");
   const [errorIA, setErrorIA] = useState("");
 
   const [clienteId, setClienteId] = useState("1");
-  const [vehiculoId, setVehiculoId] = useState("1");
+  const [vehiculoId, setVehiculoId] = useState(() => searchParams.get("vehiculo") || "1");
   const [fechaInicio, setFechaInicio] = useState("2026-12-12");
   const [fechaFin, setFechaFin] = useState("2026-12-14");
-  const [total, setTotal] = useState("90");
+  const [total, setTotal] = useState("70");
 
-  // Detalle y pago de reserva seleccionada
+  // Detalle y Pago de prueba
   const [seleccionada, setSeleccionada] = useState<Reserva | null>(null);
   const [pagoActual, setPagoActual] = useState<SolicitudPago | null>(null);
   const [tarjeta, setTarjeta] = useState("4242 4242 4242 4242");
@@ -42,10 +51,10 @@ export function ReservasPage({ sesion, wsTick }: Props) {
     setError("");
     try {
       const [resLista, vehLista] = await Promise.all([
-        apiFetch<Reserva[]>("/reservas", {}, sesion.token),
+        apiFetch<Record<string, unknown>[]>("/reservas", {}, sesion.token),
         apiFetch<Vehiculo[]>("/vehiculos"),
       ]);
-      setReservas(Array.isArray(resLista) ? resLista : []);
+      setReservas(Array.isArray(resLista) ? resLista.map(normalizarReserva) : []);
       setVehiculos(Array.isArray(vehLista) ? vehLista : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No pudimos cargar tus reservas en este momento.");
@@ -58,13 +67,22 @@ export function ReservasPage({ sesion, wsTick }: Props) {
     cargarTodo();
   }, [cargarTodo, wsTick]);
 
+  // Recalcula el total automáticamente cuando cambia vehículo o fechas
+  useEffect(() => {
+    const v = vehiculos.find((x) => String(x.ID) === vehiculoId);
+    if (v) {
+      const dias = calcularDias(fechaInicio, fechaFin);
+      setTotal((dias * v.PrecioDia).toFixed(2));
+    }
+  }, [vehiculoId, fechaInicio, fechaFin, vehiculos]);
+
   const abrirDetalle = useCallback(
     async (id: number) => {
       setMensaje("");
       setError("");
       try {
-        const det = await apiFetch<Reserva>(`/reservas/${id}`, {}, sesion.token);
-        setSeleccionada(det);
+        const detRaw = await apiFetch<Record<string, unknown>>(`/reservas/${id}`, {}, sesion.token);
+        setSeleccionada(normalizarReserva(detRaw));
         try {
           const p = await apiFetch<SolicitudPago>(`/reservas/${id}/pago`, {}, sesion.token);
           setPagoActual(p);
@@ -147,7 +165,7 @@ export function ReservasPage({ sesion, wsTick }: Props) {
     setMensaje("");
     try {
       await apiFetch(`/reservas/${id}`, { method: "PATCH", body: JSON.stringify({ estado }) }, sesion.token);
-      setMensaje(`Estado actualizado a ${estado}.`);
+      setMensaje(`Reserva #${id} actualizada a ${estado}.`);
       await cargarTodo();
       if (seleccionada?.id === id) await abrirDetalle(id);
     } catch (err) {
@@ -173,7 +191,7 @@ export function ReservasPage({ sesion, wsTick }: Props) {
         },
         sesion.token
       );
-      setMensaje(`Reserva #${res.id} actualizada.`);
+      setMensaje(`Reserva #${res.id} guardada.`);
       await cargarTodo();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo actualizar la reserva.");
@@ -209,13 +227,22 @@ export function ReservasPage({ sesion, wsTick }: Props) {
         sesion.token
       );
       setPagoActual(sol);
-      setMensaje("Pago pendiente: tu solicitud fue enviada y se actualizará automáticamente.");
+      setMensaje("Pago pendiente: tu solicitud entró a la cola y se actualizará automáticamente.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo solicitar el pago.");
     } finally {
       setPagando(false);
     }
   }
+
+  const nombreVehiculo = (id: number) => {
+    const v = vehiculos.find((x) => x.ID === id);
+    return v ? `${v.Marca} ${v.Modelo}` : `Vehículo #${id}`;
+  };
+
+  const countPend = reservas.filter((r) => r.estado === "pendiente").length;
+  const countConf = reservas.filter((r) => r.estado === "confirmada").length;
+  const countPag = reservas.filter((r) => r.estado === "pagada").length;
 
   const cuponNormalizado = cupon.trim().toUpperCase();
   const porcentajeDescuento = CUPONES_CONOCIDOS[cuponNormalizado] || 0;
@@ -224,19 +251,53 @@ export function ReservasPage({ sesion, wsTick }: Props) {
 
   return (
     <div>
-      <h1>Reservas</h1>
+      <div className="page-header">
+        <div>
+          <h1>{sesion.rol === "agente" ? "Centro de reservas" : "Mis reservas"}</h1>
+          <p className="page-subtitle">
+            Crea solicitudes con ayuda de IA, realiza pagos con cupón y sigue los cambios en tiempo real.
+          </p>
+        </div>
+      </div>
+
       {error && <div className="alert error">{error}</div>}
       {mensaje && <div className="alert success">{mensaje}</div>}
 
-      {/* Asistente IA + Formulario de creación */}
+      {/* KPI Strip */}
+      <div className="kpi-grid">
+        <div className="kpi-card">
+          <div className="kpi-label">Total reservas</div>
+          <div className="kpi-value">{reservas.length}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Pendientes</div>
+          <div className="kpi-value" style={{ color: "var(--warn)" }}>{countPend}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Listas para pagar</div>
+          <div className="kpi-value" style={{ color: "var(--info)" }}>{countConf}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Pagadas</div>
+          <div className="kpi-value" style={{ color: "var(--success)" }}>{countPag}</div>
+        </div>
+      </div>
+
+      {/* Nueva reserva + Asistente IA */}
       <div className="card">
         <h2>Nueva reserva</h2>
-        <div className="precio-box">
-          <strong>Asistente inteligente de reservas</strong>
-          <p className="muted" style={{ margin: "0.25rem 0 0.6rem" }}>
-            Describe qué vehículo necesitas y en qué fechas; rellenaremos el formulario para que lo confirmes.
+
+        <div className="ai-box">
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: "0.45rem" }}>
+            <strong style={{ fontSize: "0.98rem" }}>Asistente inteligente de reservas (IA)</strong>
+            <span className="badge" style={{ background: "rgba(224,83,31,0.22)", color: "#ffb08f" }}>
+              Gemini / Groq
+            </span>
+          </div>
+          <p style={{ color: "#94a3b8", fontSize: "0.86rem", margin: "0 0 0.75rem" }}>
+            Escribe qué vehículo necesitas y en qué fechas; rellenaremos el formulario para que lo confirmes.
           </p>
-          <div className="row">
+          <div className="row" style={{ marginBottom: "0.65rem" }}>
             <input
               style={{ flex: 1, minWidth: 240 }}
               placeholder="Ej: Quiero una camioneta del 12 al 15 de diciembre"
@@ -247,175 +308,267 @@ export function ReservasPage({ sesion, wsTick }: Props) {
               {cargandoIA ? "Interpretando..." : "Sugerir con IA"}
             </button>
           </div>
-          {infoIA && <div className="alert info" style={{ marginTop: "0.6rem", marginBottom: 0 }}>{infoIA}</div>}
-          {errorIA && <div className="alert error" style={{ marginTop: "0.6rem", marginBottom: 0 }}>{errorIA}</div>}
+          <div className="row" style={{ gap: "0.45rem" }}>
+            {[
+              "Quiero una camioneta del 12 al 15 de diciembre",
+              "Necesito un Toyota Corolla por 2 días desde mañana",
+            ].map((ej) => (
+              <button key={ej} type="button" className="prompt-chip" onClick={() => setFraseIA(ej)}>
+                {ej}
+              </button>
+            ))}
+          </div>
+          {infoIA && <div className="alert info" style={{ marginTop: "0.75rem", marginBottom: 0 }}>{infoIA}</div>}
+          {errorIA && <div className="alert error" style={{ marginTop: "0.75rem", marginBottom: 0 }}>{errorIA}</div>}
         </div>
 
         <form onSubmit={crearReserva} className="row" style={{ alignItems: "flex-end" }}>
-          <div className="field">
+          <div className="field" style={{ flex: "1.4 1 210px" }}>
             <label htmlFor="res-vehiculo">Vehículo</label>
             <select id="res-vehiculo" value={vehiculoId} onChange={(e) => setVehiculoId(e.target.value)}>
               {vehiculos.map((v) => (
                 <option key={v.ID} value={v.ID}>
-                  #{v.ID} {v.Marca} {v.Modelo} (${v.PrecioDia}/día)
+                  {v.Marca} {v.Modelo} — ${v.PrecioDia}/día ({v.Tipo})
                 </option>
               ))}
             </select>
           </div>
-          <div className="field">
+          <div className="field" style={{ flex: "0.6 1 90px" }}>
             <label htmlFor="res-cliente">Cliente ID</label>
             <input id="res-cliente" type="number" min={1} value={clienteId} onChange={(e) => setClienteId(e.target.value)} required />
           </div>
-          <div className="field">
-            <label htmlFor="res-inicio">Fecha inicio</label>
+          <div className="field" style={{ flex: "1 1 140px" }}>
+            <label htmlFor="res-inicio">Retiro</label>
             <input id="res-inicio" type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} required />
           </div>
-          <div className="field">
-            <label htmlFor="res-fin">Fecha fin</label>
+          <div className="field" style={{ flex: "1 1 140px" }}>
+            <label htmlFor="res-fin">Devolución</label>
             <input id="res-fin" type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} required />
           </div>
-          <div className="field">
+          <div className="field" style={{ flex: "0.8 1 110px" }}>
             <label htmlFor="res-total">Total ($)</label>
             <input id="res-total" type="number" step="0.01" min={1} value={total} onChange={(e) => setTotal(e.target.value)} required />
           </div>
           <div className="field">
-            <button type="submit">Crear reserva</button>
+            <button type="submit" className="dark">Confirmar reserva</button>
           </div>
         </form>
       </div>
 
-      {/* Tabla de reservas */}
-      <div className="card">
-        <h2>Listado de reservas</h2>
-        {cargando ? (
-          <p>Cargando reservas...</p>
-        ) : reservas.length === 0 ? (
-          <p>Todavía no tienes reservas registradas.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Vehículo</th>
-                <th>Fechas</th>
-                <th>Total</th>
-                <th>Estado</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reservas.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.id}</td>
-                  <td>Vehículo #{r.vehiculo_id}</td>
-                  <td>
-                    {r.fecha_inicio} → {r.fecha_fin}
-                  </td>
-                  <td>${r.total.toFixed(2)}</td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        r.estado === "pagada" || r.estado === "finalizada"
-                          ? "ok"
-                          : r.estado === "cancelada"
-                          ? "err"
-                          : "warn"
-                      }`}
-                    >
-                      {r.estado}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="row">
-                      <button type="button" className="secondary" onClick={() => abrirDetalle(r.id)}>
-                        Ver / Pagar
-                      </button>
-                      {sesion.rol === "agente" && r.estado === "pendiente" && (
-                        <button type="button" onClick={() => cambiarEstado(r.id, "confirmada")}>
-                          Confirmar
-                        </button>
-                      )}
-                      {sesion.rol === "agente" && (r.estado === "confirmada" || r.estado === "pagada") && (
-                        <button type="button" onClick={() => cambiarEstado(r.id, "en_curso")}>
-                          Iniciar alquiler
-                        </button>
-                      )}
-                      {sesion.rol === "agente" && r.estado === "en_curso" && (
-                        <button type="button" onClick={() => cambiarEstado(r.id, "finalizada")}>
-                          Finalizar
-                        </button>
-                      )}
-                      {sesion.rol === "agente" && (
-                        <>
-                          <button type="button" className="secondary" onClick={() => actualizarReserva(r)}>
-                            Guardar
-                          </button>
-                          <button type="button" className="danger" onClick={() => eliminarReserva(r.id)}>
-                            Eliminar
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {/* Detalle y Pago de prueba */}
+      {/* Detalle y Pago de prueba (arriba de la tabla cuando está seleccionado) */}
       {seleccionada && (
-        <div className="card">
-          <h2>
-            Detalle de reserva #{seleccionada.id} — Estado: {seleccionada.estado}
-          </h2>
+        <div className="card" style={{ borderColor: "var(--accent-border)" }}>
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: "1rem" }}>
+            <div>
+              <h2 style={{ marginBottom: "0.2rem" }}>
+                Reserva #{seleccionada.id} · {nombreVehiculo(seleccionada.vehiculo_id)}
+              </h2>
+              <span className="muted">
+                {seleccionada.fecha_inicio} → {seleccionada.fecha_fin} · Estado actual:{" "}
+                <strong>{seleccionada.estado}</strong>
+              </span>
+            </div>
+            <button type="button" className="secondary sm" onClick={() => setSeleccionada(null)}>
+              Cerrar panel
+            </button>
+          </div>
+
           {pagoActual && (
-            <div className={`alert ${pagoActual.estado === "aprobado" ? "success" : pagoActual.estado === "rechazado" ? "error" : "info"}`}>
+            <div
+              className={`alert ${
+                pagoActual.estado === "aprobado"
+                  ? "success"
+                  : pagoActual.estado === "rechazado"
+                  ? "error"
+                  : "info"
+              }`}
+            >
               <strong>Estado del pago: </strong>
               {pagoActual.estado === "pendiente" ? "Pago pendiente" : pagoActual.estado}
-              {pagoActual.monto_cobrado > 0 && ` · Monto cobrado: $${(pagoActual.monto_cobrado / 100).toFixed(2)}`}
+              {pagoActual.monto_cobrado > 0 &&
+                ` · Monto cobrado: $${(pagoActual.monto_cobrado / 100).toFixed(2)}`}
+              {pagoActual.cupon && ` · Cupón: ${pagoActual.cupon}`}
               {pagoActual.motivo && ` · Motivo: ${pagoActual.motivo}`}
             </div>
           )}
 
           {seleccionada.estado === "confirmada" && (!pagoActual || pagoActual.estado === "rechazado") && (
-            <form onSubmit={enviarPago}>
-              <h3>Pago de prueba</h3>
-              <p className="muted">
-                Pasarela simulada (nunca ingreses una tarjeta real). Tarjetas válidas: <code>4242 4242 4242 4242</code> (aprobada) o <code>4000 0000 0000 0002</code> (rechazada).
-              </p>
-              <div className="field">
-                <label htmlFor="pago-tarjeta">Tarjeta de prueba</label>
-                <input id="pago-tarjeta" value={tarjeta} onChange={(e) => setTarjeta(e.target.value)} required />
-              </div>
-              <div className="field">
-                <label htmlFor="pago-cupon">Cupón promocional (opcional)</label>
-                <input
-                  id="pago-cupon"
-                  value={cupon}
-                  onChange={(e) => setCupon(e.target.value)}
-                  placeholder="Ej: BIENVENIDA10"
-                />
-              </div>
-              <div className="precio-box">
-                <div>
-                  <strong>Monto antes del cupón:</strong> ${montoAntes.toFixed(2)}
+            <form onSubmit={enviarPago} className="payment-grid">
+              <div>
+                <h3 style={{ marginBottom: "0.35rem" }}>Pago de prueba</h3>
+                <p className="muted" style={{ marginTop: 0 }}>
+                  Pasarela simulada (nunca ingreses una tarjeta real). Elige una de las dos tarjetas fijas:
+                </p>
+
+                <div className="row" style={{ marginBottom: "0.9rem" }}>
+                  <button
+                    type="button"
+                    className="secondary sm"
+                    onClick={() => setTarjeta("4242 4242 4242 4242")}
+                  >
+                    Tarjeta aprobada (4242)
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary sm"
+                    onClick={() => setTarjeta("4000 0000 0000 0002")}
+                  >
+                    Tarjeta rechazada (0002)
+                  </button>
                 </div>
-                <div>
-                  <strong>Descuento aplicado:</strong> {porcentajeDescuento}%
+
+                <div className="field">
+                  <label htmlFor="pago-tarjeta">Tarjeta de prueba</label>
+                  <input
+                    id="pago-tarjeta"
+                    className="mono"
+                    value={tarjeta}
+                    onChange={(e) => setTarjeta(e.target.value)}
+                    required
+                  />
                 </div>
-                <div style={{ fontSize: "1.1rem", marginTop: "0.25rem" }}>
-                  <strong>Monto después del cupón:</strong> ${montoDespues.toFixed(2)}
+                <div className="field">
+                  <label htmlFor="pago-cupon">Cupón promocional (opcional)</label>
+                  <input
+                    id="pago-cupon"
+                    className="mono"
+                    value={cupon}
+                    onChange={(e) => setCupon(e.target.value)}
+                    placeholder="BIENVENIDA10"
+                  />
                 </div>
               </div>
-              <button type="submit" disabled={pagando}>
-                {pagando ? "Enviando solicitud de pago..." : "Pagar reserva"}
-              </button>
+
+              <div>
+                <div className="sim-card">
+                  <div className="row" style={{ justifyContent: "space-between" }}>
+                    <span style={{ fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.08em", opacity: 0.8 }}>
+                      RentCar Pay · Simulado
+                    </span>
+                    <span className="mono" style={{ fontSize: "0.78rem", opacity: 0.85 }}>
+                      PAGO DE PRUEBA
+                    </span>
+                  </div>
+                  <div className="sim-card-number">{tarjeta || "•••• •••• •••• ••••"}</div>
+                  <div className="row" style={{ justifyContent: "space-between", fontSize: "0.82rem", opacity: 0.85 }}>
+                    <span>{sesion.usuario.toUpperCase()}</span>
+                    <span>12/29</span>
+                  </div>
+                </div>
+
+                <div className="precio-box">
+                  <div className="precio-line">
+                    <span>Monto antes del cupón</span>
+                    <strong className="mono">${montoAntes.toFixed(2)}</strong>
+                  </div>
+                  <div className="precio-line">
+                    <span>Descuento aplicado ({cuponNormalizado || "sin cupón"})</span>
+                    <strong className="mono" style={{ color: porcentajeDescuento > 0 ? "var(--success)" : "var(--muted)" }}>
+                      -{porcentajeDescuento}%
+                    </strong>
+                  </div>
+                  <div className="precio-line total">
+                    <span>Monto después del cupón</span>
+                    <span className="mono">${montoDespues.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                <button type="submit" style={{ width: "100%" }} disabled={pagando}>
+                  {pagando ? "Enviando solicitud de pago..." : `Pagar $${montoDespues.toFixed(2)}`}
+                </button>
+              </div>
             </form>
           )}
         </div>
       )}
+
+      {/* Tabla de reservas */}
+      <div className="card">
+        <h2>Listado de reservas</h2>
+        {cargando ? (
+          <div className="empty-state">Cargando reservas...</div>
+        ) : reservas.length === 0 ? (
+          <div className="empty-state">Todavía no tienes reservas registradas.</div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Vehículo</th>
+                  <th>Fechas</th>
+                  <th>Total</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reservas.map((r) => (
+                  <tr key={r.id}>
+                    <td className="mono">#{r.id}</td>
+                    <td>
+                      <strong>{nombreVehiculo(r.vehiculo_id)}</strong>
+                    </td>
+                    <td className="mono" style={{ fontSize: "0.84rem" }}>
+                      {r.fecha_inicio} → {r.fecha_fin}
+                    </td>
+                    <td className="mono" style={{ fontWeight: 600 }}>
+                      ${r.total.toFixed(2)}
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          r.estado === "pagada" || r.estado === "finalizada"
+                            ? "ok"
+                            : r.estado === "cancelada"
+                            ? "err"
+                            : r.estado === "confirmada"
+                            ? "info"
+                            : "warn"
+                        }`}
+                      >
+                        {r.estado}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="row" style={{ gap: "0.4rem" }}>
+                        <button type="button" className="secondary sm" onClick={() => abrirDetalle(r.id)}>
+                          {r.estado === "confirmada" ? "Pagar / Ver" : "Detalle"}
+                        </button>
+                        {sesion.rol === "agente" && r.estado === "pendiente" && (
+                          <button type="button" className="sm" onClick={() => cambiarEstado(r.id, "confirmada")}>
+                            Confirmar
+                          </button>
+                        )}
+                        {sesion.rol === "agente" && (r.estado === "confirmada" || r.estado === "pagada") && (
+                          <button type="button" className="dark sm" onClick={() => cambiarEstado(r.id, "en_curso")}>
+                            Iniciar
+                          </button>
+                        )}
+                        {sesion.rol === "agente" && r.estado === "en_curso" && (
+                          <button type="button" className="dark sm" onClick={() => cambiarEstado(r.id, "finalizada")}>
+                            Finalizar
+                          </button>
+                        )}
+                        {sesion.rol === "agente" && (
+                          <>
+                            <button type="button" className="secondary sm" onClick={() => actualizarReserva(r)}>
+                              Guardar
+                            </button>
+                            <button type="button" className="danger sm" onClick={() => eliminarReserva(r.id)}>
+                              Eliminar
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
