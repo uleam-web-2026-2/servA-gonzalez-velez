@@ -83,15 +83,21 @@ export async function apiFetch<T>(
     datos = texto;
   }
   if (!resp.ok) {
-    const msg =
-      (datos && typeof datos === "object" && "error" in datos && typeof (datos as { error: unknown }).error === "string"
-        ? (datos as { error: string }).error
-        : null) ||
-      (datos && typeof datos === "object" && "mensaje" in datos && typeof (datos as { mensaje: unknown }).mensaje === "string"
-        ? (datos as { mensaje: string }).mensaje
-        : null) ||
-      "No pudimos completar esta acción en este momento. Intenta de nuevo.";
+    let msg = "No pudimos completar esta acción en este momento. Intenta de nuevo.";
+    if (datos && typeof datos === "object") {
+      const obj = datos as Record<string, unknown>;
+      if (typeof obj.error === "string") {
+        msg = obj.error;
+      } else if (obj.error && typeof obj.error === "object" && typeof (obj.error as Record<string, unknown>).mensaje === "string") {
+        msg = (obj.error as Record<string, unknown>).mensaje as string;
+      } else if (typeof obj.mensaje === "string") {
+        msg = obj.mensaje;
+      }
+    }
     throw new Error(msg);
+  }
+  if (datos && typeof datos === "object" && "ok" in datos && "datos" in datos) {
+    return (datos as { datos: T }).datos;
   }
   return datos as T;
 }
