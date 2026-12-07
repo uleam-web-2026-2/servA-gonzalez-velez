@@ -29,7 +29,13 @@ func Elegir(leer func(string) string) (asistente.Modelo, error) {
 			Clave:  leer("GROQ_API_KEY"),
 			Modelo: conDefecto("GROQ_MODELO", "llama-3.3-70b-versatile"),
 		}, nil
+	case "openai":
+		return OpenAI{
+			URL:    conDefecto("OPENAI_URL", "https://api.openai.com"),
+			Clave:  leer("OPENAI_API_KEY"),
+			Modelo: conDefecto("OPENAI_MODELO", "gpt-6-luna"),
+		}, nil
 	default:
-		return nil, fmt.Errorf("PROVEEDOR_IA no conocido: %q (gemini o groq)", proveedor)
+		return nil, fmt.Errorf("PROVEEDOR_IA no conocido: %q (gemini, groq u openai)", proveedor)
 	}
 }

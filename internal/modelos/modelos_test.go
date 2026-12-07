@@ -130,7 +130,12 @@ func TestGroqConClaveMalaDevuelveElError(t *testing.T) {
 }
 
 func TestElegirConLaVariable(t *testing.T) {
-	casos := map[string]string{"": "modelos.Gemini", "gemini": "modelos.Gemini", "groq": "modelos.Groq"}
+	casos := map[string]string{
+		"":       "modelos.Gemini",
+		"gemini": "modelos.Gemini",
+		"groq":   "modelos.Groq",
+		"openai": "modelos.OpenAI",
+	}
 	for valor, tipo := range casos {
 		m, err := Elegir(func(v string) string {
 			if v == "PROVEEDOR_IA" {
@@ -142,7 +147,7 @@ func TestElegirConLaVariable(t *testing.T) {
 			t.Errorf("PROVEEDOR_IA=%q: %s, %v", valor, tipoDe(m), err)
 		}
 	}
-	if _, err := Elegir(func(string) string { return "openai" }); err == nil {
+	if _, err := Elegir(func(string) string { return "desconocido" }); err == nil {
 		t.Error("un proveedor desconocido tenía que dar error")
 	}
 }
