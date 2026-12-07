@@ -1,34 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, Sucursal, Vehiculo } from "../api";
-
-function VehiculoIlustracion({ tipo }: { tipo: string }) {
-  if (tipo === "camioneta") {
-    return (
-      <svg width="160" height="76" viewBox="0 0 180 86" fill="none" aria-hidden="true">
-        <rect x="14" y="34" width="150" height="28" rx="7" fill="#1e242d" />
-        <path d="M58 34L72 15H118L130 34H58Z" fill="#2d3644" />
-        <path d="M76 20H114L122 32H66L76 20Z" fill="#94a3b8" fillOpacity="0.45" />
-        <rect x="148" y="42" width="14" height="6" rx="2" fill="#e0531f" />
-        <circle cx="48" cy="64" r="14" fill="#121417" stroke="#e5e2da" strokeWidth="4" />
-        <circle cx="48" cy="64" r="5" fill="#94a3b8" />
-        <circle cx="136" cy="64" r="14" fill="#121417" stroke="#e5e2da" strokeWidth="4" />
-        <circle cx="136" cy="64" r="5" fill="#94a3b8" />
-      </svg>
-    );
-  }
-  return (
-    <svg width="160" height="76" viewBox="0 0 180 86" fill="none" aria-hidden="true">
-      <path d="M22 46C22 40 27 36 34 35L52 33L70 18H116L136 34L154 37C161 38 166 43 166 49V60H22V46Z" fill="#1e242d" />
-      <path d="M73 23H112L127 34H59L73 23Z" fill="#94a3b8" fillOpacity="0.45" />
-      <rect x="152" y="44" width="11" height="5" rx="2" fill="#e0531f" />
-      <circle cx="52" cy="62" r="13" fill="#121417" stroke="#e5e2da" strokeWidth="4" />
-      <circle cx="52" cy="62" r="5" fill="#94a3b8" />
-      <circle cx="134" cy="62" r="13" fill="#121417" stroke="#e5e2da" strokeWidth="4" />
-      <circle cx="134" cy="62" r="5" fill="#94a3b8" />
-    </svg>
-  );
-}
+import { estaDisponibleEnFlota, obtenerMetaVehiculo } from "../vehiculosMeta";
 
 export function VehiculosPage() {
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>([]);
@@ -128,37 +101,50 @@ export function VehiculosPage() {
         <div className="card empty-state">No encontramos vehículos que coincidan con tu filtro.</div>
       ) : (
         <div className="grid">
-          {filtrados.map((v) => (
-            <article className="vehicle-card" key={v.ID}>
-              <div className="vehicle-visual">
-                <span className={`badge ${v.EstadoFlota === "disponible" ? "ok" : "warn"}`}>
-                  {v.EstadoFlota}
-                </span>
-                <VehiculoIlustracion tipo={v.Tipo} />
-              </div>
-              <div className="vehicle-body">
-                <h2 className="vehicle-title">
-                  {v.Marca} {v.Modelo}
-                </h2>
-                <span className="muted" style={{ textTransform: "capitalize" }}>
-                  Categoría {v.Tipo} · Unidad #{v.ID}
-                </span>
-                <div className="vehicle-specs">
-                  <span className="spec-chip">A/C incluido</span>
-                  <span className="spec-chip">Kilometraje libre</span>
-                  <span className="spec-chip">Seguro básico</span>
+          {filtrados.map((v) => {
+            const meta = obtenerMetaVehiculo(v);
+            const disponible = estaDisponibleEnFlota(v);
+            return (
+              <article className="vehicle-card" key={v.ID}>
+                <div className="vehicle-visual">
+                  <span className={`badge ${disponible ? "ok" : "warn"}`}>
+                    {v.EstadoFlota}
+                  </span>
+                  <img
+                    className="vehicle-photo"
+                    src={meta.imagen}
+                    alt={`${v.Marca} ${v.Modelo}`}
+                    loading="lazy"
+                  />
                 </div>
-                <div className="vehicle-footer">
-                  <div className="price-tag">
-                    ${v.PrecioDia.toFixed(2)} <span>/ día</span>
+                <div className="vehicle-body">
+                  <h2 className="vehicle-title">
+                    {v.Marca} {v.Modelo}
+                  </h2>
+                  <span className="muted" style={{ textTransform: "capitalize" }}>
+                    Categoría {v.Tipo} · Unidad #{v.ID}
+                  </span>
+                  <div className="vehicle-specs">
+                    <span className="spec-chip">{meta.capacidad} personas</span>
+                    <span className="spec-chip">{meta.transmision}</span>
+                    <span className="spec-chip">A/C incluido</span>
                   </div>
-                  <Link to={`/reservas?vehiculo=${v.ID}`} className="btn sm">
-                    Reservar
-                  </Link>
+                  <div className="vehicle-footer">
+                    <div className="price-tag">
+                      ${v.PrecioDia.toFixed(2)} <span>/ día</span>
+                    </div>
+                    {disponible ? (
+                      <Link to={`/reservas?vehiculo=${v.ID}`} className="btn sm">
+                        Reservar
+                      </Link>
+                    ) : (
+                      <span className="badge warn">No disponible</span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </div>

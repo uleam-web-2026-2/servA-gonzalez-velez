@@ -403,19 +403,33 @@ code, .mono {
 }
 
 .vehicle-visual {
-  background: linear-gradient(180deg, #f3f1ec 0%, #eae6dd 100%);
-  padding: 1.4rem 1.25rem 1.1rem;
+  background: #eae6dd;
+  padding: 0;
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 145px;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+}
+
+.vehicle-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  transition: transform 0.35s ease;
+}
+
+.vehicle-card:hover .vehicle-photo {
+  transform: scale(1.04);
 }
 
 .vehicle-visual .badge {
   position: absolute;
-  top: 0.85rem;
-  right: 0.85rem;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 2;
+  box-shadow: 0 2px 8px rgba(18, 20, 23, 0.18);
 }
 
 .vehicle-body {
