@@ -14,7 +14,7 @@ var (
 )
 
 var siguientes = map[string][]string{
-	"pendiente":  {"confirmada", "cancelada"},
+	"pendiente":  {"confirmada", "pagada", "cancelada"}, // pagada solo se alcanza cuando se aprueba el pago
 	"confirmada": {"pagada", "en_curso", "cancelada"},
 	"pagada":     {"en_curso", "cancelada"}, // solo se alcanza cuando se aprueba el pago
 	"en_curso":   {"finalizada"},
