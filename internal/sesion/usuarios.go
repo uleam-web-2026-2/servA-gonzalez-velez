@@ -22,10 +22,13 @@ const (
 // Usuario es una persona que puede iniciar sesión.
 // De la contraseña se guarda un resumen (bcrypt), nunca la contraseña.
 type Usuario struct {
-	ID        uint   `json:"id"`
-	Nombre    string `json:"nombre" gorm:"uniqueIndex"`
-	Rol       string `json:"rol"`
-	ClaveHash string `json:"-"`
+	ID             uint   `json:"id"`
+	Nombre         string `json:"nombre" gorm:"uniqueIndex"`
+	Correo         string `json:"correo" gorm:"default:''"`
+	Rol            string `json:"rol"`
+	OrigenRef      string `json:"origen_ref" gorm:"default:''"`
+	AceptaContacto bool   `json:"acepta_contacto" gorm:"default:false"`
+	ClaveHash      string `json:"-"`
 }
 
 // Solo si su modelo YA tiene otra tabla llamada «usuarios»: quiten las
@@ -103,5 +106,9 @@ func (m *Manejador) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(map[string]string{"token": token})
+	json.NewEncoder(w).Encode(map[string]any{
+		"token":   token,
+		"usuario": u.Nombre,
+		"rol":     u.Rol,
+	})
 }
