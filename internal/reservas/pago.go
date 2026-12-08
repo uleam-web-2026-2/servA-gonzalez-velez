@@ -22,6 +22,7 @@ const (
 const (
 	MedioTarjeta  = "tarjeta"
 	MedioEfectivo = "efectivo"
+	MedioDeUna    = "deuna"
 )
 
 var (

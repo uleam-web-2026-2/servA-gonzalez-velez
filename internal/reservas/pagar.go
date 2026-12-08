@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
-const duracionEfectivo = 2 * time.Hour
+const (
+	duracionEfectivo = 2 * time.Hour
+	duracionDeUna    = 24 * time.Hour
+)
 
 // CobrarCon conecta el repositorio de pagos al servicio.
 func (s *Servicio) CobrarCon(p RepositorioPagos) { s.pagos = p }
@@ -145,8 +148,51 @@ func (s *Servicio) PagarEnEfectivo(id uint, quien string, administra bool) (Soli
 	return sol, nil
 }
 
+// PagarConDeUna registra una intención de pago simulado con DeUna dentro de la API principal.
+// Responde con una referencia única, queda en estado por_confirmar, vence a las 24 horas
+// y no cambia el estado de la reserva todavía.
+func (s *Servicio) PagarConDeUna(id uint, quien string, administra bool) (SolicitudPago, error) {
+	pd, ok := s.pagosDirectos()
+	if !ok {
+		return SolicitudPago{}, errors.New("el servicio de pagos directos no está configurado")
+	}
+	res, err := s.repo.BuscarReserva(id)
+	if err != nil {
+		return SolicitudPago{}, err
+	}
+	if !administra && res.CreadoPor != "" && res.CreadoPor != quien {
+		return SolicitudPago{}, ErrNoEsSuya
+	}
+	if ultima, err := s.verificarDisponibilidadPago(id, res); err != nil {
+		return ultima, err
+	}
+	montoCentavos := int(math.Round(res.Total * 100))
+	if montoCentavos <= 0 {
+		return SolicitudPago{}, fmt.Errorf("%w: el monto de la reserva debe ser mayor a cero", ErrInvalido)
+	}
+	ahora := s.ahoraActual()
+	vence := ahora.Add(duracionDeUna)
+	clave := rand.Text()
+	referencia := fmt.Sprintf("DEUNA-%d-%s", id, strings.ToUpper(clave[:8]))
+	sol := SolicitudPago{
+		ReservaID:  id,
+		Clave:      clave,
+		Medio:      MedioDeUna,
+		Referencia: referencia,
+		Monto:      montoCentavos,
+		Estado:     PagoPorConfirmar,
+		VenceEn:    &vence,
+		CreadaEn:   ahora,
+	}
+	if err := pd.CrearSolicitudDirecta(&sol); err != nil {
+		return SolicitudPago{}, err
+	}
+	return sol, nil
+}
+
 // ConfirmarPago permite al rol del negocio confirmar un pago que esté por_confirmar.
-// En efectivo no requiere comprobante. Si la reserva fue cancelada o el pago anulado/vencido, devuelve error de conflicto.
+// En DeUna exige número de comprobante; en efectivo no requiere comprobante.
+// Si la reserva fue cancelada o el pago anulado/vencido, devuelve error de conflicto.
 func (s *Servicio) ConfirmarPago(id uint, q Quien, comprobante string) (SolicitudPago, error) {
 	if !q.Administra {
 		return SolicitudPago{}, ErrSinPermiso
@@ -182,10 +228,14 @@ func (s *Servicio) ConfirmarPago(id uint, q Quien, comprobante string) (Solicitu
 	default:
 		return SolicitudPago{}, ErrNoConfirmable
 	}
+	comprobante = strings.TrimSpace(comprobante)
+	if ultima.Medio == MedioDeUna && comprobante == "" {
+		return SolicitudPago{}, fmt.Errorf("%w: el número de comprobante es obligatorio para confirmar un pago DeUna", ErrInvalido)
+	}
 	if !puedePasar(res.Estado, EstadoPagada) {
 		return SolicitudPago{}, fmt.Errorf("%w: una reserva %s no se puede confirmar", ErrTransicion, res.Estado)
 	}
-	sol, cambio, err := pd.ConfirmarSolicitud(ultima.ID, strings.TrimSpace(comprobante), ultima.Monto)
+	sol, cambio, err := pd.ConfirmarSolicitud(ultima.ID, comprobante, ultima.Monto)
 	if err != nil {
 		return SolicitudPago{}, err
 	}

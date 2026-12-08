@@ -67,6 +67,13 @@ func (p *Pagos) pagar(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		respuesta.JSON(w, http.StatusCreated, sol)
+	case reservas.MedioDeUna:
+		sol, err := p.Servicio.PagarConDeUna(uint(id), s.Nombre, s.Administra())
+		if err != nil {
+			responderErrorPago(w, err)
+			return
+		}
+		respuesta.JSON(w, http.StatusCreated, sol)
 	default:
 		respuesta.Error(w, http.StatusBadRequest, "medio de pago no soportado")
 	}
