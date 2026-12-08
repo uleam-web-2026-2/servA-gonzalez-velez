@@ -284,8 +284,13 @@ paths:
             schema: { $ref: "#/components/schemas/PagoNuevo" }
             example: { tarjeta: "4242 4242 4242 4242", cupon: "BIENVENIDA10" }
       responses:
+        "201":
+          description: El pago con DeUna (vence en 24 horas, incluye referencia única) o en efectivo (vence en 2 horas) quedó por confirmar
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SolicitudPago" }
         "202":
-          description: El pago quedó pendiente en la cola
+          description: El pago con tarjeta quedó pendiente en la cola
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SolicitudPago" }
@@ -308,6 +313,35 @@ paths:
         "401": { $ref: "#/components/responses/Error401" }
         "403": { $ref: "#/components/responses/Error403" }
         "404": { $ref: "#/components/responses/Error404" }
+  /reservas/{id}/pago/confirmar:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    post:
+      operationId: confirmarPagoReserva
+      summary: Confirma un pago pendiente de confirmación (solo rol agente; en efectivo no requiere comprobante)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comprobante: { type: string, description: "Número de comprobante (no requerido en efectivo)" }
+      responses:
+        "200":
+          description: Pago confirmado y reserva marcada como pagada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SolicitudPago" }
+        "400": { $ref: "#/components/responses/Error400" }
+        "401": { $ref: "#/components/responses/Error401" }
+        "403": { $ref: "#/components/responses/Error403" }
+        "404": { $ref: "#/components/responses/Error404" }
+        "409": { $ref: "#/components/responses/Error409" }
+        "422": { $ref: "#/components/responses/Error422" }
   /reservas/interpretar:
     post:
       operationId: interpretarFraseReserva
@@ -423,8 +457,8 @@ components:
         total: { type: number, example: 70.0 }
     PagoNuevo:
       type: object
-      required: [tarjeta]
       properties:
+        medio: { type: string, enum: [tarjeta, deuna, efectivo], default: tarjeta }
         tarjeta: { type: string, example: "4242 4242 4242 4242" }
         cupon: { type: string, example: "BIENVENIDA10" }
     SolicitudPago:
@@ -433,11 +467,15 @@ components:
       properties:
         id: { type: integer, readOnly: true }
         reserva_id: { type: integer }
+        medio: { type: string, enum: [tarjeta, deuna, efectivo] }
+        referencia: { type: string }
+        comprobante: { type: string }
         monto: { type: integer, description: "Monto en centavos antes del cupón" }
         cupon: { type: string }
-        estado: { type: string, enum: [pendiente, aprobado, rechazado] }
+        estado: { type: string, enum: [pendiente, por_confirmar, aprobado, rechazado, vencido, anulado] }
         monto_cobrado: { type: integer }
         motivo: { type: string }
+        vence_en: { type: string, format: date-time }
     SugerenciaIA:
       type: object
       required: [vehiculo_id, fecha_inicio, fecha_fin, total_estimado]

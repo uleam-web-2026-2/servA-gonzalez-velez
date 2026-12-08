@@ -1,11 +1,22 @@
 type Query {
   reservasPorEstado: [ReporteEstado!]!
+  pagosPorMedio: [ReporteMedioPago!]!
   vehiculosMasReservados(limite: Int): [ReporteVehiculo!]!
 }
 
 type ReporteEstado {
   estado: String!
   cantidad: Int!
+  total: Float!
+}
+
+type ReporteMedioPago {
+  medio: String!
+  cantidad: Int!
+  aprobados: Int!
+  porConfirmar: Int!
+  vencidos: Int!
+  anulados: Int!
   total: Float!
 }
 
@@ -25,5 +36,6 @@ type ReservaResumen {
   fechaInicio: String!
   fechaFin: String!
   total: Float!
+  medioPago: String
   vehiculo: ReporteVehiculo
 }

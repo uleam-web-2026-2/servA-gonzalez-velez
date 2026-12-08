@@ -70,6 +70,7 @@ func (s *Servicio) CancelarPor(q Quien, id uint) (Reserva, error) {
 	if err := s.repo.GuardarReserva(&res); err != nil {
 		return Reserva{}, err
 	}
+	s.anularPagoPorConfirmar(res.ID)
 	if s.avisos != nil {
 		av := Aviso{Tipo: "estado_cambiado", ID: res.ID, Estado: res.Estado}
 		if res.CreadoPor != "" {

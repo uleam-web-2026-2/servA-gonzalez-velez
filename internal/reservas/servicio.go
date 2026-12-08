@@ -53,10 +53,23 @@ type Servicio struct {
 	avisos Avisador
 	pagos  RepositorioPagos
 	embudo func(usuario string)
+	ahora  func() time.Time
 }
 
 func NuevoServicio(repo Repositorio) *Servicio {
 	return &Servicio{repo: repo}
+}
+
+// ConReloj permite fijar la hora actual en pruebas (ej. vencimientos sin esperar).
+func (s *Servicio) ConReloj(fn func() time.Time) {
+	s.ahora = fn
+}
+
+func (s *Servicio) ahoraActual() time.Time {
+	if s.ahora != nil {
+		return s.ahora()
+	}
+	return time.Now()
 }
 
 // RegistrarPagoConCuponEn conecta una función opcional para anotar en el embudo
@@ -111,6 +124,9 @@ func (s *Servicio) CambiarEstado(id uint, nuevo string) (Reserva, error) {
 	reserva.Estado = nuevo
 	if err := s.repo.GuardarReserva(&reserva); err != nil {
 		return reserva, err
+	}
+	if nuevo == "cancelada" {
+		s.anularPagoPorConfirmar(reserva.ID)
 	}
 	// Después de guardar: no se avisa de algo que no quedó en la base.
 	// Se le avisa al dueño de la reserva, y a nadie más.

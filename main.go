@@ -102,7 +102,8 @@ func main() {
 	}
 	repo := almacen.NuevoReservasSqlc(almacen.NuevoReservas(db), conexion)
 	servicio := reservas.NuevoServicio(repo)
-	servicio.CobrarCon(&almacen.Pagos{DB: db})
+	almacenPagos := &almacen.Pagos{DB: db}
+	servicio.CobrarCon(almacenPagos)
 	servicio.RegistrarPagoConCuponEn(func(usuario string) {
 		sesion.MarcarPagoConCupon(db, usuario)
 	})
@@ -123,6 +124,7 @@ func main() {
 	if err != nil {
 		log.Fatal("graphql: ", err)
 	}
+	gql.ConPagos(almacenPagos)
 	gql.Rutas(r, tokens)
 
 	// Función de negocio asistida por IA (Gemini / Groq según PROVEEDOR_IA)
