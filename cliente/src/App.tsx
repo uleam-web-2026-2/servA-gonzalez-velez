@@ -89,7 +89,7 @@ export default function App() {
             <span>RentCar</span>
           </Link>
 
-          <nav className="nav-links">
+          <nav className="nav-links" aria-label="Navegación principal">
             <NavLink to="/vehiculos" className={navClass}>
               Flota
             </NavLink>
@@ -116,15 +116,17 @@ export default function App() {
             <NavLink to="/privacidad" className={navClass}>
               Privacidad
             </NavLink>
+          </nav>
 
+          <div className="topbar-account">
             <span className="nav-divider" />
 
             {sesion ? (
               <>
                 <span className="user-pill" title={wsConectado ? "Avisos en vivo activos" : "Conectando avisos..."}>
                   <span className="user-avatar">{sesion.usuario.slice(0, 1)}</span>
-                  <span>{sesion.usuario}</span>
-                  <span style={{ color: "#94a3b8", fontSize: "0.75rem" }}>({sesion.rol})</span>
+                  <span className="user-name">{sesion.usuario}</span>
+                  <span className="user-role">({sesion.rol})</span>
                   {wsConectado && <span className="live-dot" aria-label="En vivo" />}
                 </span>
                 <button type="button" className="ghost-light sm" onClick={cerrarSesion}>
@@ -141,7 +143,7 @@ export default function App() {
                 </Link>
               </>
             )}
-          </nav>
+          </div>
         </div>
       </header>
 
