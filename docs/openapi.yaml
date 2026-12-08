@@ -285,7 +285,7 @@ paths:
             example: { tarjeta: "4242 4242 4242 4242", cupon: "BIENVENIDA10" }
       responses:
         "201":
-          description: El pago en efectivo quedó por confirmar en el local (vence en 2 horas)
+          description: El pago con DeUna (vence en 24 horas, incluye referencia única) o en efectivo (vence en 2 horas) quedó por confirmar
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SolicitudPago" }
@@ -458,7 +458,7 @@ components:
     PagoNuevo:
       type: object
       properties:
-        medio: { type: string, enum: [tarjeta, efectivo], default: tarjeta }
+        medio: { type: string, enum: [tarjeta, deuna, efectivo], default: tarjeta }
         tarjeta: { type: string, example: "4242 4242 4242 4242" }
         cupon: { type: string, example: "BIENVENIDA10" }
     SolicitudPago:
@@ -467,7 +467,7 @@ components:
       properties:
         id: { type: integer, readOnly: true }
         reserva_id: { type: integer }
-        medio: { type: string, enum: [tarjeta, efectivo] }
+        medio: { type: string, enum: [tarjeta, deuna, efectivo] }
         referencia: { type: string }
         comprobante: { type: string }
         monto: { type: integer, description: "Monto en centavos antes del cupón" }

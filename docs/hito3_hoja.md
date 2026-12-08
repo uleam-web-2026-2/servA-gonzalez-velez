@@ -153,13 +153,23 @@ Pareja: `Gonzalez Reina Isaac Mateo` y `Velez Briones Jipson Jordan` · Producto
 
 ## 9. El cambio anunciado
 
-*(Se completa el lunes 7 de diciembre al abrir el Pull Request «Cambio del cliente»).*
+- **Enlace al Pull Request («Cambio del cliente»):** *(pegar URL del PR de `cambio-del-cliente` → `main` al abrirlo en GitHub)*
 
-- **Enlace al Pull Request:** *(completar lunes 7)*
+### Comparación predicho vs. tocado de verdad (Criterios 8 y 9, hasta `docs/hito3/listos-8-9.md`)
 
-| Archivo | Predicho en `prediccion.md` | Tocado en el PR |
+| Archivo | Predicho en `prediccion.md` | Tocado en el PR (8 y 9) |
 | --- | --- | --- |
-| | | |
+| `internal/reservas/pago.go` | Sí | Sí |
+| `internal/reservas/servicio.go` | Sí | Sí |
+| `internal/reservas/quien.go` | Sí | Sí |
+| `internal/reservas/pagar.go` | Sí | Sí |
+| `internal/almacen/pagos.go` | Sí | Sí |
+| `internal/transporte/pagos.go` | Sí | Sí |
+| `internal/reservas/criterios_8_9_test.go` | Sí | Sí |
+| `internal/transporte/criterios_8_9_test.go` | Sí | Sí |
+
+- **Precisión:** 8/8 archivos tocados estaban en la predicción (**100%** ≥ 80%) y 8/8 archivos predichos se tocaron (**100%** ≥ 50%).
+- **Líneas borradas vs. agregadas (8 y 9):** 35 borradas frente a 802 agregadas (**4.4%** < 50%).
 
 ---
 
