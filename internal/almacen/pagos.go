@@ -112,3 +112,10 @@ func (a *Pagos) AnularPorConfirmar(reservaID uint) (int64, error) {
 		Update("estado", reservas.PagoAnulado)
 	return res.RowsAffected, res.Error
 }
+
+// ListarSolicitudesPago devuelve todas las solicitudes de pago ordenadas por ID para reportes.
+func (a *Pagos) ListarSolicitudesPago() ([]reservas.SolicitudPago, error) {
+	var lista []reservas.SolicitudPago
+	err := a.DB.Order("id ASC").Find(&lista).Error
+	return lista, err
+}

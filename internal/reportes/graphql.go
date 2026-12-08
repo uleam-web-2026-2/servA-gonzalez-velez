@@ -27,10 +27,25 @@ type FuenteDeDatos interface {
 	ListarVehiculos() ([]reservas.Vehiculo, error)
 }
 
+// FuentePagos permite consultar las solicitudes de pago para distinguir medios de pago en reportes.
+type FuentePagos interface {
+	ListarSolicitudesPago() ([]reservas.SolicitudPago, error)
+}
+
 type reporteEstado struct {
 	Estado   string  `json:"estado"`
 	Cantidad int     `json:"cantidad"`
 	Total    float64 `json:"total"`
+}
+
+type reporteMedioPago struct {
+	Medio        string  `json:"medio"`
+	Cantidad     int     `json:"cantidad"`
+	Aprobados    int     `json:"aprobados"`
+	PorConfirmar int     `json:"porConfirmar"`
+	Vencidos     int     `json:"vencidos"`
+	Anulados     int     `json:"anulados"`
+	Total        float64 `json:"total"`
 }
 
 type reporteVehiculo struct {
@@ -49,12 +64,14 @@ type reservaResumen struct {
 	FechaInicio string           `json:"fechaInicio"`
 	FechaFin    string           `json:"fechaFin"`
 	Total       float64          `json:"total"`
+	MedioPago   string           `json:"medioPago"`
 	Vehiculo    *reporteVehiculo `json:"vehiculo"`
 }
 
 // Manejador atiende POST /graphql con validación de sesión, rol y profundidad.
 type Manejador struct {
 	fuente         FuenteDeDatos
+	fuentePagos    FuentePagos
 	esquema        graphql.Schema
 	maxProfundidad int
 }
@@ -65,12 +82,20 @@ func NuevoManejador(fuente FuenteDeDatos) (*Manejador, error) {
 		fuente:         fuente,
 		maxProfundidad: MaxProfundidad,
 	}
-	esquema, err := construirEsquema(fuente)
+	if fp, ok := fuente.(FuentePagos); ok {
+		m.fuentePagos = fp
+	}
+	esquema, err := construirEsquema(m)
 	if err != nil {
 		return nil, err
 	}
 	m.esquema = esquema
 	return m, nil
+}
+
+// ConPagos conecta una fuente de solicitudes de pago para los reportes por medio de pago.
+func (m *Manejador) ConPagos(fp FuentePagos) {
+	m.fuentePagos = fp
 }
 
 // Rutas monta POST /graphql exigiendo sesión y rol de agente (401 sin token, 403 otro rol).
@@ -126,13 +151,28 @@ func (m *Manejador) Atender(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resultado)
 }
 
-func construirEsquema(fuente FuenteDeDatos) (graphql.Schema, error) {
+func construirEsquema(m *Manejador) (graphql.Schema, error) {
+	fuente := m.fuente
+
 	tipoEstado := graphql.NewObject(graphql.ObjectConfig{
 		Name: "ReporteEstado",
 		Fields: graphql.Fields{
 			"estado":   &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
 			"cantidad": &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
 			"total":    &graphql.Field{Type: graphql.NewNonNull(graphql.Float)},
+		},
+	})
+
+	tipoMedioPago := graphql.NewObject(graphql.ObjectConfig{
+		Name: "ReporteMedioPago",
+		Fields: graphql.Fields{
+			"medio":        &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
+			"cantidad":     &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
+			"aprobados":    &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
+			"porConfirmar": &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
+			"vencidos":     &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
+			"anulados":     &graphql.Field{Type: graphql.NewNonNull(graphql.Int)},
+			"total":        &graphql.Field{Type: graphql.NewNonNull(graphql.Float)},
 		},
 	})
 
@@ -148,6 +188,7 @@ func construirEsquema(fuente FuenteDeDatos) (graphql.Schema, error) {
 				"fechaInicio": &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
 				"fechaFin":    &graphql.Field{Type: graphql.NewNonNull(graphql.String)},
 				"total":       &graphql.Field{Type: graphql.NewNonNull(graphql.Float)},
+				"medioPago":   &graphql.Field{Type: graphql.String},
 				"vehiculo":    &graphql.Field{Type: tipoVehiculo},
 			}
 		}),
@@ -196,6 +237,52 @@ func construirEsquema(fuente FuenteDeDatos) (graphql.Schema, error) {
 					return salida, nil
 				},
 			},
+			"pagosPorMedio": &graphql.Field{
+				Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(tipoMedioPago))),
+				Resolve: func(p graphql.ResolveParams) (any, error) {
+					if m.fuentePagos == nil {
+						return []reporteMedioPago{}, nil
+					}
+					lista, err := m.fuentePagos.ListarSolicitudesPago()
+					if err != nil {
+						return nil, err
+					}
+					mapa := map[string]*reporteMedioPago{}
+					for _, s := range lista {
+						medio := s.Medio
+						if medio == "" {
+							medio = reservas.MedioTarjeta
+						}
+						item, ok := mapa[medio]
+						if !ok {
+							item = &reporteMedioPago{Medio: medio}
+							mapa[medio] = item
+						}
+						item.Cantidad++
+						switch s.Estado {
+						case reservas.PagoAprobado:
+							item.Aprobados++
+							if s.MontoCobrado > 0 {
+								item.Total += float64(s.MontoCobrado) / 100.0
+							} else {
+								item.Total += float64(s.Monto) / 100.0
+							}
+						case reservas.PagoPorConfirmar:
+							item.PorConfirmar++
+						case reservas.PagoVencido:
+							item.Vencidos++
+						case reservas.PagoAnulado:
+							item.Anulados++
+						}
+					}
+					salida := make([]reporteMedioPago, 0, len(mapa))
+					for _, v := range mapa {
+						salida = append(salida, *v)
+					}
+					sort.Slice(salida, func(i, j int) bool { return salida[i].Medio < salida[j].Medio })
+					return salida, nil
+				},
+			},
 			"vehiculosMasReservados": &graphql.Field{
 				Type: graphql.NewNonNull(graphql.NewList(graphql.NewNonNull(tipoVehiculo))),
 				Args: graphql.FieldConfigArgument{
@@ -209,6 +296,20 @@ func construirEsquema(fuente FuenteDeDatos) (graphql.Schema, error) {
 					vehiculos, err := fuente.ListarVehiculos()
 					if err != nil {
 						return nil, err
+					}
+					medioPorReserva := map[uint]string{}
+					if m.fuentePagos != nil {
+						if solicitudes, err := m.fuentePagos.ListarSolicitudesPago(); err == nil {
+							for _, s := range solicitudes {
+								medio := s.Medio
+								if medio == "" {
+									medio = reservas.MedioTarjeta
+								}
+								if s.Estado == reservas.PagoAprobado || medioPorReserva[s.ReservaID] == "" {
+									medioPorReserva[s.ReservaID] = medio
+								}
+							}
+						}
 					}
 					porVehiculo := map[uint]*reporteVehiculo{}
 					for _, v := range vehiculos {
@@ -240,6 +341,7 @@ func construirEsquema(fuente FuenteDeDatos) (graphql.Schema, error) {
 							FechaInicio: r.FechaInicio,
 							FechaFin:    r.FechaFin,
 							Total:       r.Total,
+							MedioPago:   medioPorReserva[r.ID],
 							Vehiculo:    rv,
 						})
 					}
